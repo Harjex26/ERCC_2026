@@ -2,7 +2,9 @@
 #include "vl53l0x_api.h"
 #include "i2c.h"
 
-#define TOF200C_I2C_ADDRESS       0x52U
+#define TOF200C_DEFAULT_I2C_ADDRESS 0x52U
+#define TOF200C_SENSOR1_I2C_ADDRESS 0x54U
+#define TOF200C_SENSOR2_I2C_ADDRESS 0x56U
 #define TOF200C_I2C_SPEED_KHZ     400U
 
 typedef struct {
@@ -20,13 +22,36 @@ static const TOF200C_ModeConfig mode_config[] = {
     {(FixPoint1616_t)(0.25 * 65536), (FixPoint1616_t)(32 * 65536),  20000U, 14U, 10U}
 };
 
-static VL53L0X_Dev_t tof_device;
+static VL53L0X_Dev_t tof_devices[TOF200C_SENSOR_COUNT];
+static const uint8_t tof_i2c_addresses[TOF200C_SENSOR_COUNT] = {
+    TOF200C_SENSOR1_I2C_ADDRESS,
+    TOF200C_SENSOR2_I2C_ADDRESS
+};
 static VL53L0X_Error last_error = VL53L0X_ERROR_NONE;
 static uint32_t last_hal_error = HAL_I2C_ERROR_NONE;
 static const char *last_stage = "idle";
+static uint8_t last_sensor = 0U;
 
-static HAL_StatusTypeDef map_api_status(const char *stage, VL53L0X_Error status)
+static void set_xshut(uint8_t sensor_index, GPIO_PinState state)
 {
+    if (sensor_index == 0U) {
+        HAL_GPIO_WritePin(XSHUT1_GPIO_Port, XSHUT1_Pin, state);
+    } else {
+        HAL_GPIO_WritePin(XSHUT2_GPIO_Port, XSHUT2_Pin, state);
+    }
+}
+
+static void disable_all_sensors(void)
+{
+    set_xshut(0U, GPIO_PIN_RESET);
+    set_xshut(1U, GPIO_PIN_RESET);
+}
+
+static HAL_StatusTypeDef map_api_status(uint8_t sensor_index,
+                                        const char *stage,
+                                        VL53L0X_Error status)
+{
+    last_sensor = sensor_index;
     last_error = status;
     last_stage = stage;
     if (status == VL53L0X_ERROR_CONTROL_INTERFACE) {
@@ -39,32 +64,77 @@ static HAL_StatusTypeDef map_api_status(const char *stage, VL53L0X_Error status)
 
 HAL_StatusTypeDef bsp_tof200c_init(void)
 {
+    uint8_t sensor_index;
     VL53L0X_DeviceInfo_t device_info;
     VL53L0X_Error status;
 
-    tof_device.I2cDevAddr = TOF200C_I2C_ADDRESS;
-    tof_device.comms_type = 1U;
-    tof_device.comms_speed_khz = TOF200C_I2C_SPEED_KHZ;
-
-    HAL_GPIO_WritePin(XSHUT1_GPIO_Port, XSHUT1_Pin, GPIO_PIN_RESET);
-    HAL_Delay(30U);
-    HAL_GPIO_WritePin(XSHUT1_GPIO_Port, XSHUT1_Pin, GPIO_PIN_SET);
+    last_stage = "reset";
+    last_error = VL53L0X_ERROR_NONE;
+    last_hal_error = HAL_I2C_ERROR_NONE;
+    last_sensor = 0U;
+    disable_all_sensors();
     HAL_Delay(30U);
 
-    last_stage = "i2c_probe";
-    if (HAL_I2C_IsDeviceReady(&hi2c2, TOF200C_I2C_ADDRESS, 3U, 100U) != HAL_OK) {
-        last_error = VL53L0X_ERROR_CONTROL_INTERFACE;
-        last_hal_error = HAL_I2C_GetError(&hi2c2);
-        return HAL_ERROR;
+    for (sensor_index = 0U; sensor_index < TOF200C_SENSOR_COUNT; sensor_index++) {
+        VL53L0X_Dev_t *device = &tof_devices[sensor_index];
+
+        /* Only one sensor is released at a time, so 0x52 is unambiguous. */
+        set_xshut(sensor_index, GPIO_PIN_SET);
+        HAL_Delay(30U);
+
+        device->I2cDevAddr = TOF200C_DEFAULT_I2C_ADDRESS;
+        device->comms_type = 1U;
+        device->comms_speed_khz = TOF200C_I2C_SPEED_KHZ;
+
+        last_sensor = sensor_index;
+        last_stage = "i2c_probe_default";
+        if (HAL_I2C_IsDeviceReady(&hi2c2, TOF200C_DEFAULT_I2C_ADDRESS,
+                                  3U, 100U) != HAL_OK) {
+            last_error = VL53L0X_ERROR_CONTROL_INTERFACE;
+            last_hal_error = HAL_I2C_GetError(&hi2c2);
+            disable_all_sensors();
+            return HAL_ERROR;
+        }
+
+        status = VL53L0X_WrByte(device, 0x88U, 0x00U);
+        if (status != VL53L0X_ERROR_NONE) {
+            disable_all_sensors();
+            return map_api_status(sensor_index, "set_i2c_standard_mode", status);
+        }
+
+        status = VL53L0X_SetDeviceAddress(device, tof_i2c_addresses[sensor_index]);
+        if (status != VL53L0X_ERROR_NONE) {
+            disable_all_sensors();
+            return map_api_status(sensor_index, "set_device_address", status);
+        }
+        device->I2cDevAddr = tof_i2c_addresses[sensor_index];
+
+        last_stage = "i2c_probe_new";
+        if (HAL_I2C_IsDeviceReady(&hi2c2, device->I2cDevAddr,
+                                  3U, 100U) != HAL_OK) {
+            last_error = VL53L0X_ERROR_CONTROL_INTERFACE;
+            last_hal_error = HAL_I2C_GetError(&hi2c2);
+            disable_all_sensors();
+            return HAL_ERROR;
+        }
+
+        status = VL53L0X_DataInit(device);
+        if (status != VL53L0X_ERROR_NONE) {
+            disable_all_sensors();
+            return map_api_status(sensor_index, "data_init", status);
+        }
+
+        status = VL53L0X_GetDeviceInfo(device, &device_info);
+        if (status != VL53L0X_ERROR_NONE) {
+            disable_all_sensors();
+            return map_api_status(sensor_index, "device_info", status);
+        }
     }
 
-    status = VL53L0X_DataInit(&tof_device);
-    if (status != VL53L0X_ERROR_NONE) {
-        return map_api_status("data_init", status);
-    }
-
-    status = VL53L0X_GetDeviceInfo(&tof_device, &device_info);
-    return map_api_status("device_info", status);
+    last_error = VL53L0X_ERROR_NONE;
+    last_hal_error = HAL_I2C_ERROR_NONE;
+    last_stage = "init";
+    return HAL_OK;
 }
 
 HAL_StatusTypeDef bsp_tof200c_set_mode(TOF200C_Mode mode)
@@ -83,53 +153,65 @@ HAL_StatusTypeDef bsp_tof200c_set_mode(TOF200C_Mode mode)
     }
     config = &mode_config[mode];
 
-    status = VL53L0X_StaticInit(&tof_device);
-    if (status != VL53L0X_ERROR_NONE) return map_api_status("static_init", status);
-    status = VL53L0X_PerformRefCalibration(&tof_device, &vhv_settings, &phase_calibration);
-    if (status != VL53L0X_ERROR_NONE) return map_api_status("ref_calibration", status);
-    status = VL53L0X_PerformRefSpadManagement(&tof_device, &reference_spad_count,
-                                               &aperture_spads);
-    if (status != VL53L0X_ERROR_NONE) return map_api_status("ref_spad", status);
-    status = VL53L0X_SetDeviceMode(&tof_device, VL53L0X_DEVICEMODE_SINGLE_RANGING);
-    if (status != VL53L0X_ERROR_NONE) return map_api_status("device_mode", status);
+    for (uint8_t sensor_index = 0U; sensor_index < TOF200C_SENSOR_COUNT; sensor_index++) {
+        VL53L0X_Dev_t *device = &tof_devices[sensor_index];
 
-    status = VL53L0X_SetLimitCheckEnable(&tof_device, VL53L0X_CHECKENABLE_SIGMA_FINAL_RANGE, 1U);
-    if (status != VL53L0X_ERROR_NONE) return map_api_status("sigma_enable", status);
-    status = VL53L0X_SetLimitCheckEnable(&tof_device, VL53L0X_CHECKENABLE_SIGNAL_RATE_FINAL_RANGE, 1U);
-    if (status != VL53L0X_ERROR_NONE) return map_api_status("signal_enable", status);
-    status = VL53L0X_SetLimitCheckValue(&tof_device, VL53L0X_CHECKENABLE_SIGMA_FINAL_RANGE, config->sigma_limit);
-    if (status != VL53L0X_ERROR_NONE) return map_api_status("sigma_value", status);
-    status = VL53L0X_SetLimitCheckValue(&tof_device, VL53L0X_CHECKENABLE_SIGNAL_RATE_FINAL_RANGE, config->signal_limit);
-    if (status != VL53L0X_ERROR_NONE) return map_api_status("signal_value", status);
-    status = VL53L0X_SetMeasurementTimingBudgetMicroSeconds(&tof_device, config->timing_budget_us);
-    if (status != VL53L0X_ERROR_NONE) return map_api_status("timing_budget", status);
-    status = VL53L0X_SetVcselPulsePeriod(&tof_device, VL53L0X_VCSEL_PERIOD_PRE_RANGE,
-                                         config->pre_range_vcsel_period);
-    if (status != VL53L0X_ERROR_NONE) return map_api_status("pre_vcsel", status);
-    status = VL53L0X_SetVcselPulsePeriod(&tof_device, VL53L0X_VCSEL_PERIOD_FINAL_RANGE,
-                                         config->final_range_vcsel_period);
-    return map_api_status("final_vcsel", status);
+        status = VL53L0X_StaticInit(device);
+        if (status != VL53L0X_ERROR_NONE) return map_api_status(sensor_index, "static_init", status);
+        status = VL53L0X_PerformRefCalibration(device, &vhv_settings, &phase_calibration);
+        if (status != VL53L0X_ERROR_NONE) return map_api_status(sensor_index, "ref_calibration", status);
+        status = VL53L0X_PerformRefSpadManagement(device, &reference_spad_count,
+                                                   &aperture_spads);
+        if (status != VL53L0X_ERROR_NONE) return map_api_status(sensor_index, "ref_spad", status);
+        status = VL53L0X_SetDeviceMode(device, VL53L0X_DEVICEMODE_SINGLE_RANGING);
+        if (status != VL53L0X_ERROR_NONE) return map_api_status(sensor_index, "device_mode", status);
+
+        status = VL53L0X_SetLimitCheckEnable(device, VL53L0X_CHECKENABLE_SIGMA_FINAL_RANGE, 1U);
+        if (status != VL53L0X_ERROR_NONE) return map_api_status(sensor_index, "sigma_enable", status);
+        status = VL53L0X_SetLimitCheckEnable(device, VL53L0X_CHECKENABLE_SIGNAL_RATE_FINAL_RANGE, 1U);
+        if (status != VL53L0X_ERROR_NONE) return map_api_status(sensor_index, "signal_enable", status);
+        status = VL53L0X_SetLimitCheckValue(device, VL53L0X_CHECKENABLE_SIGMA_FINAL_RANGE, config->sigma_limit);
+        if (status != VL53L0X_ERROR_NONE) return map_api_status(sensor_index, "sigma_value", status);
+        status = VL53L0X_SetLimitCheckValue(device, VL53L0X_CHECKENABLE_SIGNAL_RATE_FINAL_RANGE, config->signal_limit);
+        if (status != VL53L0X_ERROR_NONE) return map_api_status(sensor_index, "signal_value", status);
+        status = VL53L0X_SetMeasurementTimingBudgetMicroSeconds(device, config->timing_budget_us);
+        if (status != VL53L0X_ERROR_NONE) return map_api_status(sensor_index, "timing_budget", status);
+        status = VL53L0X_SetVcselPulsePeriod(device, VL53L0X_VCSEL_PERIOD_PRE_RANGE,
+                                             config->pre_range_vcsel_period);
+        if (status != VL53L0X_ERROR_NONE) return map_api_status(sensor_index, "pre_vcsel", status);
+        status = VL53L0X_SetVcselPulsePeriod(device, VL53L0X_VCSEL_PERIOD_FINAL_RANGE,
+                                             config->final_range_vcsel_period);
+        if (status != VL53L0X_ERROR_NONE) return map_api_status(sensor_index, "final_vcsel", status);
+    }
+
+    last_error = VL53L0X_ERROR_NONE;
+    last_hal_error = HAL_I2C_ERROR_NONE;
+    last_stage = "mode";
+    return HAL_OK;
 }
 
-HAL_StatusTypeDef bsp_tof200c_measure(uint16_t *distance_mm, uint8_t *range_status)
+HAL_StatusTypeDef bsp_tof200c_measure(uint8_t sensor_index,
+                                      uint16_t *distance_mm,
+                                      uint8_t *range_status)
 {
     VL53L0X_RangingMeasurementData_t measurement;
     VL53L0X_Error status;
 
-    if (distance_mm == NULL || range_status == NULL) {
+    if (sensor_index >= TOF200C_SENSOR_COUNT || distance_mm == NULL || range_status == NULL) {
         last_error = VL53L0X_ERROR_INVALID_PARAMS;
         last_stage = "measure_argument";
+        last_sensor = sensor_index;
         return HAL_ERROR;
     }
 
-    status = VL53L0X_PerformSingleRangingMeasurement(&tof_device, &measurement);
+    status = VL53L0X_PerformSingleRangingMeasurement(&tof_devices[sensor_index], &measurement);
     if (status != VL53L0X_ERROR_NONE) {
-        return map_api_status("measure", status);
+        return map_api_status(sensor_index, "measure", status);
     }
 
     *distance_mm = measurement.RangeMilliMeter;
     *range_status = measurement.RangeStatus;
-    return map_api_status("measure", VL53L0X_ERROR_NONE);
+    return map_api_status(sensor_index, "measure", VL53L0X_ERROR_NONE);
 }
 
 VL53L0X_Error bsp_tof200c_last_error(void)
@@ -145,4 +227,9 @@ uint32_t bsp_tof200c_last_hal_error(void)
 const char *bsp_tof200c_last_stage(void)
 {
     return last_stage;
+}
+
+uint8_t bsp_tof200c_last_sensor(void)
+{
+    return last_sensor;
 }
