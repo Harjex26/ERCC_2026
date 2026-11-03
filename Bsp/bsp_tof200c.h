@@ -11,7 +11,7 @@ typedef enum {
     TOF200C_MODE_HIGH_SPEED
 } TOF200C_Mode;
 
-#define TOF200C_SENSOR_COUNT 2U
+#define TOF200C_SENSOR_COUNT 5U
 
 HAL_StatusTypeDef bsp_tof200c_init(void);
 HAL_StatusTypeDef bsp_tof200c_set_mode(TOF200C_Mode mode);

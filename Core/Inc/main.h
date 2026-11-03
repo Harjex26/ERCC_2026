@@ -65,6 +65,8 @@ void Error_Handler(void);
 #define XSHUT3_GPIO_Port GPIOA
 #define XSHUT4_Pin GPIO_PIN_3
 #define XSHUT4_GPIO_Port GPIOA
+#define XSHUT5_Pin GPIO_PIN_4
+#define XSHUT5_GPIO_Port GPIOA
 #define LED_Pin GPIO_PIN_7
 #define LED_GPIO_Port GPIOD
 

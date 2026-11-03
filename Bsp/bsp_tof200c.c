@@ -5,6 +5,9 @@
 #define TOF200C_DEFAULT_I2C_ADDRESS 0x52U
 #define TOF200C_SENSOR1_I2C_ADDRESS 0x54U
 #define TOF200C_SENSOR2_I2C_ADDRESS 0x56U
+#define TOF200C_SENSOR3_I2C_ADDRESS 0x58U
+#define TOF200C_SENSOR4_I2C_ADDRESS 0x5AU
+#define TOF200C_SENSOR5_I2C_ADDRESS 0x5CU
 #define TOF200C_I2C_SPEED_KHZ     400U
 
 typedef struct {
@@ -25,7 +28,10 @@ static const TOF200C_ModeConfig mode_config[] = {
 static VL53L0X_Dev_t tof_devices[TOF200C_SENSOR_COUNT];
 static const uint8_t tof_i2c_addresses[TOF200C_SENSOR_COUNT] = {
     TOF200C_SENSOR1_I2C_ADDRESS,
-    TOF200C_SENSOR2_I2C_ADDRESS
+    TOF200C_SENSOR2_I2C_ADDRESS,
+    TOF200C_SENSOR3_I2C_ADDRESS,
+    TOF200C_SENSOR4_I2C_ADDRESS,
+    TOF200C_SENSOR5_I2C_ADDRESS
 };
 static VL53L0X_Error last_error = VL53L0X_ERROR_NONE;
 static uint32_t last_hal_error = HAL_I2C_ERROR_NONE;
@@ -34,17 +40,34 @@ static uint8_t last_sensor = 0U;
 
 static void set_xshut(uint8_t sensor_index, GPIO_PinState state)
 {
-    if (sensor_index == 0U) {
+    switch (sensor_index) {
+    case 0U:
         HAL_GPIO_WritePin(XSHUT1_GPIO_Port, XSHUT1_Pin, state);
-    } else {
+        break;
+    case 1U:
         HAL_GPIO_WritePin(XSHUT2_GPIO_Port, XSHUT2_Pin, state);
+        break;
+    case 2U:
+        HAL_GPIO_WritePin(XSHUT3_GPIO_Port, XSHUT3_Pin, state);
+        break;
+    case 3U:
+        HAL_GPIO_WritePin(XSHUT4_GPIO_Port, XSHUT4_Pin, state);
+        break;
+    case 4U:
+        HAL_GPIO_WritePin(XSHUT5_GPIO_Port, XSHUT5_Pin, state);
+        break;
+    default:
+        break;
     }
 }
 
 static void disable_all_sensors(void)
 {
-    set_xshut(0U, GPIO_PIN_RESET);
-    set_xshut(1U, GPIO_PIN_RESET);
+    uint8_t sensor_index;
+
+    for (sensor_index = 0U; sensor_index < TOF200C_SENSOR_COUNT; sensor_index++) {
+        set_xshut(sensor_index, GPIO_PIN_RESET);
+    }
 }
 
 static HAL_StatusTypeDef map_api_status(uint8_t sensor_index,
