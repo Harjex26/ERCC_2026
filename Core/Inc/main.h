@@ -57,6 +57,16 @@ void Error_Handler(void);
 /* USER CODE END EFP */
 
 /* Private defines -----------------------------------------------------------*/
+#define B3_Pin GPIO_PIN_2
+#define B3_GPIO_Port GPIOE
+#define B4_Pin GPIO_PIN_3
+#define B4_GPIO_Port GPIOE
+#define B5_Pin GPIO_PIN_4
+#define B5_GPIO_Port GPIOE
+#define B6_Pin GPIO_PIN_5
+#define B6_GPIO_Port GPIOE
+#define B7_Pin GPIO_PIN_6
+#define B7_GPIO_Port GPIOE
 #define XSHUT1_Pin GPIO_PIN_0
 #define XSHUT1_GPIO_Port GPIOA
 #define XSHUT2_Pin GPIO_PIN_1
@@ -67,8 +77,14 @@ void Error_Handler(void);
 #define XSHUT4_GPIO_Port GPIOA
 #define XSHUT5_Pin GPIO_PIN_4
 #define XSHUT5_GPIO_Port GPIOA
+#define B8_Pin GPIO_PIN_7
+#define B8_GPIO_Port GPIOE
 #define LED_Pin GPIO_PIN_7
 #define LED_GPIO_Port GPIOD
+#define B1_Pin GPIO_PIN_0
+#define B1_GPIO_Port GPIOE
+#define B2_Pin GPIO_PIN_1
+#define B2_GPIO_Port GPIOE
 
 /* USER CODE BEGIN Private defines */
 
