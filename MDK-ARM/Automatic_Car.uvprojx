@@ -708,6 +708,16 @@
               <FileType>5</FileType>
               <FilePath>..\App\app_guide.h</FilePath>
             </File>
+            <File>
+              <FileName>app_attack.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\App\app_attack.c</FilePath>
+            </File>
+            <File>
+              <FileName>app_attack.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\App\app_attack.h</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
@@ -722,6 +732,16 @@
               <FileName>drv_servo.h</FileName>
               <FileType>5</FileType>
               <FilePath>..\Drv\drv_servo.h</FilePath>
+            </File>
+            <File>
+              <FileName>drv_follow.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\Drv\drv_follow.c</FilePath>
+            </File>
+            <File>
+              <FileName>drv_follow.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\Drv\drv_follow.h</FilePath>
             </File>
           </Files>
         </Group>

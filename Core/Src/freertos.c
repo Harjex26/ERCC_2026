@@ -50,6 +50,7 @@
 osThreadId check_taskHandle;
 osThreadId guideHandle;
 osThreadId debugHandle;
+osThreadId attackHandle;
 
 /* Private function prototypes -----------------------------------------------*/
 /* USER CODE BEGIN FunctionPrototypes */
@@ -59,6 +60,7 @@ osThreadId debugHandle;
 void StartDefaultTask(void const * argument);
 void guideTask(void const * argument);
 void debugTask(void const * argument);
+void attackTask(void const * argument);
 
 void MX_FREERTOS_Init(void); /* (MISRA C 2004 rule 8.1) */
 
@@ -116,6 +118,10 @@ void MX_FREERTOS_Init(void) {
   /* definition and creation of debug */
   osThreadDef(debug, debugTask, osPriorityNormal, 0, 512);
   debugHandle = osThreadCreate(osThread(debug), NULL);
+
+  /* definition and creation of attack */
+  osThreadDef(attack, attackTask, osPriorityNormal, 0, 512);
+  attackHandle = osThreadCreate(osThread(attack), NULL);
 
   /* USER CODE BEGIN RTOS_THREADS */
   /* add threads, ... */
@@ -175,6 +181,24 @@ __weak void debugTask(void const * argument)
     osDelay(1);
   }
   /* USER CODE END debugTask */
+}
+
+/* USER CODE BEGIN Header_attackTask */
+/**
+* @brief Function implementing the attack thread.
+* @param argument: Not used
+* @retval None
+*/
+/* USER CODE END Header_attackTask */
+__weak void attackTask(void const * argument)
+{
+  /* USER CODE BEGIN attackTask */
+  /* Infinite loop */
+  for(;;)
+  {
+    osDelay(1);
+  }
+  /* USER CODE END attackTask */
 }
 
 /* Private application code --------------------------------------------------*/
