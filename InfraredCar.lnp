@@ -1,0 +1,8 @@
+"STARTUP.obj",
+"main.obj",
+"Motor.obj",
+"Uart.obj",
+"delay.obj",
+"Servo.obj" 
+TO "InfraredCar" 
+RAMSIZE(256) 

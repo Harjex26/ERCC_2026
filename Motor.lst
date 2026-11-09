@@ -1,0 +1,178 @@
+C51 COMPILER V9.59.0.0   MOTOR                                                             11/09/2026 23:27:32 PAGE 1   
+
+
+C51 COMPILER V9.59.0.0, COMPILATION OF MODULE MOTOR
+OBJECT MODULE PLACED IN Motor.obj
+COMPILER INVOKED BY: D:\Keil5\C51\BIN\C51.EXE Motor\Motor.c OPTIMIZE(8,SPEED) BROWSE INCDIR(.\Delay;.\Motor;.\Servo;.\Ua
+                    -rt;..\ERCC_2026) DEBUG OBJECTEXTEND PRINT(.\Motor.lst) TABS(2) OBJECT(Motor.obj)
+
+line level    source
+
+   1          #include "motor.h"
+   2          
+   3          sbit left=P1^0;
+   4          sbit right=P1^3;
+   5          sbit steering_servo=P1^7;
+   6          
+   7          #define MOTOR_SERVO_PERIOD_TICKS  18432U   /* 20.00ms */
+   8          
+   9          #define MOTOR_PULSE_MIN_TICKS     1198U    /* 1.300ms 全速 */
+  10          #define MOTOR_PULSE_MAX_TICKS     1566U    /* 1.700ms 全速 */
+  11          #define MOTOR_LEFT_NEUTRAL_TICKS  1382U    /* 1.500ms 停止 */
+  12          #define MOTOR_RIGHT_NEUTRAL_TICKS 1382U    /* 1.500ms 停止 */
+  13          
+  14          extern volatile unsigned int servo_pulse_ticks;
+  15          
+  16          unsigned int speedleft=MOTOR_LEFT_NEUTRAL_TICKS,speedright=MOTOR_RIGHT_NEUTRAL_TICKS;
+  17          int Rv=Rv_zero,Lv=Lv_zero;
+  18          int ctrl_flag=0;
+  19          
+  20          static unsigned int left_pulse_ticks=MOTOR_LEFT_NEUTRAL_TICKS;
+  21          static unsigned int right_pulse_ticks=MOTOR_RIGHT_NEUTRAL_TICKS;
+  22          static unsigned int steering_pulse_ticks=1382U;   /* 1.5ms，上电先停在中位 */
+  23          static unsigned int frame_elapsed_ticks=0;
+  24          static unsigned int timer_interval_ticks=1U;
+  25          static unsigned char timer_phase=0;
+  26          
+  27          static void Timer0LoadTicks(unsigned int ticks)
+  28          {
+  29   1          unsigned int reload;
+  30   1      
+  31   1          if(ticks==0U)
+  32   1              ticks=1U;
+  33   1          timer_interval_ticks=ticks;
+  34   1          reload=(unsigned int)(0x10000UL-ticks);
+  35   1          TH0=(unsigned char)(reload>>8);
+  36   1          TL0=(unsigned char)reload;
+  37   1      }
+  38          
+  39          static unsigned int MotorClampPulse(int pulse)
+  40          {
+  41   1          if(pulse<(int)MOTOR_PULSE_MIN_TICKS)
+  42   1              return MOTOR_PULSE_MIN_TICKS;
+  43   1          if(pulse>(int)MOTOR_PULSE_MAX_TICKS)
+  44   1              return MOTOR_PULSE_MAX_TICKS;
+  45   1          return (unsigned int)pulse;
+  46   1      }
+  47          
+  48          static unsigned int MotorNextEdgeTicks(void)
+  49          {
+  50   1          unsigned int next=MOTOR_SERVO_PERIOD_TICKS;
+  51   1      
+  52   1          if(left_pulse_ticks>frame_elapsed_ticks && left_pulse_ticks<next)
+  53   1              next=left_pulse_ticks;
+  54   1          if(right_pulse_ticks>frame_elapsed_ticks && right_pulse_ticks<next)
+C51 COMPILER V9.59.0.0   MOTOR                                                             11/09/2026 23:27:32 PAGE 2   
+
+  55   1              next=right_pulse_ticks;
+  56   1          if(steering_pulse_ticks>frame_elapsed_ticks && steering_pulse_ticks<next)
+  57   1              next=steering_pulse_ticks;
+  58   1          return next;
+  59   1      }
+  60          
+  61          static void MotorStartPulseFrame(void)
+  62          {
+  63   1          unsigned int next;
+  64   1      
+  65   1          if(Current_mode==Stop)
+  66   1          {
+  67   2              speedleft=MOTOR_LEFT_NEUTRAL_TICKS;
+  68   2              speedright=MOTOR_RIGHT_NEUTRAL_TICKS;
+  69   2          }
+  70   1          else
+  71   1          {
+  72   2              /* 左右轮镜像安装：同一脉宽下两轮转向相反。
+  73   2               * Lv/Rv 定义为“左/右轮向前速度”，故右轮取反。
+  74   2               * 若实车前进时反向跑，把这里右轮的减号改成加号。 */
+  75   2              speedleft=(unsigned int)((int)MOTOR_LEFT_NEUTRAL_TICKS+Lv);
+  76   2              speedright=(unsigned int)((int)MOTOR_RIGHT_NEUTRAL_TICKS-Rv);
+  77   2          }
+  78   1          left_pulse_ticks=MotorClampPulse((int)speedleft);
+  79   1          right_pulse_ticks=MotorClampPulse((int)speedright);
+  80   1          steering_pulse_ticks=servo_pulse_ticks;
+  81   1      
+  82   1          left=1;
+  83   1          right=1;
+  84   1          steering_servo=1;
+  85   1          frame_elapsed_ticks=0;
+  86   1          timer_phase=1;
+  87   1          next=MotorNextEdgeTicks();
+  88   1          Timer0LoadTicks(next);
+  89   1      }
+  90          
+  91          void InitTimer0(void)
+  92          {
+  93   1          TR0=0;
+  94   1          TMOD=(TMOD&0xF0)|0x01;
+  95   1          left=0;
+  96   1          right=0;
+  97   1          steering_servo=0;
+  98   1          frame_elapsed_ticks=0;
+  99   1          timer_phase=0;
+ 100   1          TF0=0;
+ 101   1          Timer0LoadTicks(1U);
+ 102   1          PT0=1;      /* Timer0 high priority: never let the UART ISR delay a pulse edge */
+ 103   1          ET0=1;
+ 104   1          EA=1;
+ 105   1          TR0=1;
+ 106   1      }
+ 107          
+ 108          void Timer0SharedInterrupt(void) interrupt 1
+ 109          {
+ 110   1          unsigned int next;
+ 111   1      
+ 112   1          TF0=0;
+ 113   1          if(timer_phase==0)
+ 114   1          {
+ 115   2              MotorStartPulseFrame();
+ 116   2              return;
+C51 COMPILER V9.59.0.0   MOTOR                                                             11/09/2026 23:27:32 PAGE 3   
+
+ 117   2          }
+ 118   1      
+ 119   1          frame_elapsed_ticks+=timer_interval_ticks;
+ 120   1          if(timer_phase==1)
+ 121   1          {
+ 122   2              if(frame_elapsed_ticks>=left_pulse_ticks)
+ 123   2                  left=0;
+ 124   2              if(frame_elapsed_ticks>=right_pulse_ticks)
+ 125   2                  right=0;
+ 126   2              if(frame_elapsed_ticks>=steering_pulse_ticks)
+ 127   2                  steering_servo=0;
+ 128   2      
+ 129   2              next=MotorNextEdgeTicks();
+ 130   2              if(next<MOTOR_SERVO_PERIOD_TICKS)
+ 131   2              {
+ 132   3                  Timer0LoadTicks(next-frame_elapsed_ticks);
+ 133   3              }
+ 134   2              else
+ 135   2              {
+ 136   3                  timer_phase=2;
+ 137   3                  Timer0LoadTicks(MOTOR_SERVO_PERIOD_TICKS-frame_elapsed_ticks);
+ 138   3              }
+ 139   2              return;
+ 140   2          }
+ 141   1      
+ 142   1          ctrl_flag+=8;
+ 143   1          if(ctrl_flag>=100)
+ 144   1          {
+ 145   2              Rv=Rv_zero;
+ 146   2              Lv=Lv_zero;
+ 147   2          }
+ 148   1      
+ 149   1          MotorStartPulseFrame();
+ 150   1      }
+
+
+MODULE INFORMATION:   STATIC OVERLAYABLE
+   CODE SIZE        =    441    ----
+   CONSTANT SIZE    =   ----    ----
+   XDATA SIZE       =   ----    ----
+   PDATA SIZE       =   ----    ----
+   DATA SIZE        =     21    ----
+   IDATA SIZE       =   ----    ----
+   BIT SIZE         =   ----    ----
+END OF MODULE INFORMATION.
+
+
+C51 COMPILATION COMPLETE.  0 WARNING(S),  0 ERROR(S)

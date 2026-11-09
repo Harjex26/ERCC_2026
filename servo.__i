@@ -1,0 +1,1 @@
+"Servo\Servo.c" OPTIMIZE (8,SPEED) BROWSE INCDIR(.\Delay;.\Motor;.\Servo;.\Uart;..\ERCC_2026) DEBUG OBJECTEXTEND PRINT(.\Servo.lst) TABS (2) OBJECT(Servo.obj)

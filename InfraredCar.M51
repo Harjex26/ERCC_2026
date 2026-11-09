@@ -1,0 +1,514 @@
+BL51 BANKED LINKER/LOCATER V6.22.2.0                                                    11/09/2026  23:27:32  PAGE 1
+
+
+BL51 BANKED LINKER/LOCATER V6.22.2.0, INVOKED BY:
+D:\KEIL5\C51\BIN\BL51.EXE STARTUP.obj, main.obj, Motor.obj, Uart.obj, delay.obj, Servo.obj TO InfraredCar RAMSIZE (256)
+
+
+MEMORY MODEL: SMALL
+
+
+INPUT MODULES INCLUDED:
+  STARTUP.obj (?C_STARTUP)
+  main.obj (MAIN)
+  Motor.obj (MOTOR)
+  Uart.obj (UART)
+  delay.obj (DELAY)
+  Servo.obj (SERVO)
+  D:\KEIL5\C51\LIB\C51S.LIB (?C_INIT)
+  D:\KEIL5\C51\LIB\C51S.LIB (?C?UIDIV)
+  D:\KEIL5\C51\LIB\C51S.LIB (?C?ULDIV)
+  D:\KEIL5\C51\LIB\C51S.LIB (?C?LIMUL)
+
+
+LINK MAP OF MODULE:  InfraredCar (?C_STARTUP)
+
+
+            TYPE    BASE      LENGTH    RELOCATION   SEGMENT NAME
+            -----------------------------------------------------
+
+            * * * * * * *   D A T A   M E M O R Y   * * * * * * *
+            REG     0000H     0008H     ABSOLUTE     "REG BANK 0"
+            DATA    0008H     0015H     UNIT         ?DT?MOTOR
+            DATA    001DH     0002H     UNIT         ?DT?SERVO
+            DATA    001FH     0001H     UNIT         ?DT?UART
+            BIT     0020H.0   0000H.2   UNIT         _BIT_GROUP_
+                    0020H.2   0000H.6                *** GAP ***
+            IDATA   0021H     0001H     UNIT         ?STACK
+
+            * * * * * * *   C O D E   M E M O R Y   * * * * * * *
+            CODE    0000H     0003H     ABSOLUTE     
+                    0003H     0008H                  *** GAP ***
+            CODE    000BH     0003H     ABSOLUTE     
+            CODE    000EH     0011H     UNIT         ?PR?_DELAY_US?DELAY
+                    001FH     0004H                  *** GAP ***
+            CODE    0023H     0003H     ABSOLUTE     
+            CODE    0026H     0150H     UNIT         ?C?LIB_CODE
+            CODE    0176H     00DDH     UNIT         ?PR?USART?UART
+            CODE    0253H     00AFH     UNIT         ?PR?TIMER0SHAREDINTERRUPT?MOTOR
+            CODE    0302H     008CH     UNIT         ?C_C51STARTUP
+            CODE    038EH     005FH     UNIT         ?PR?MOTORSTARTPULSEFRAME?MOTOR
+            CODE    03EDH     004AH     UNIT         ?PR?MOTORNEXTEDGETICKS?MOTOR
+            CODE    0437H     0040H     UNIT         ?PR?_SERVO_SETANGLE?SERVO
+            CODE    0477H     0033H     UNIT         ?C_INITSEG
+            CODE    04AAH     0028H     UNIT         ?PR?INITTIMER0?MOTOR
+            CODE    04D2H     0021H     UNIT         ?PR?_MOTORCLAMPPULSE?MOTOR
+            CODE    04F3H     0020H     UNIT         ?PR?_DELAY_MS?DELAY
+            CODE    0513H     001BH     UNIT         ?PR?UART_INIT?UART
+            CODE    052EH     0018H     UNIT         ?PR?_TIMER0LOADTICKS?MOTOR
+            CODE    0546H     000AH     UNIT         ?PR?MAIN?MAIN
+            CODE    0550H     000AH     UNIT         ?PR?SERVO_TIMER0_INIT?SERVO
+
+BL51 BANKED LINKER/LOCATER V6.22.2.0                                                  11/09/2026  23:27:32  PAGE 2
+
+
+
+
+OVERLAY MAP OF MODULE:   InfraredCar (?C_STARTUP)
+
+
+SEGMENT                                    BIT_GROUP 
+  +--> CALLED SEGMENT                   START    LENGTH
+-------------------------------------------------------
+?C_C51STARTUP                           -----    -----
+  +--> ?PR?MAIN?MAIN
+  +--> ?C_INITSEG
+
+?PR?MAIN?MAIN                           -----    -----
+  +--> ?PR?UART_INIT?UART
+  +--> ?PR?SERVO_TIMER0_INIT?SERVO
+
+?PR?SERVO_TIMER0_INIT?SERVO             -----    -----
+  +--> ?PR?_SERVO_SETANGLE?SERVO
+  +--> ?PR?INITTIMER0?MOTOR
+
+?PR?_SERVO_SETANGLE?SERVO               0020H.1  0000H.1
+
+?PR?INITTIMER0?MOTOR                    -----    -----
+  +--> ?PR?_TIMER0LOADTICKS?MOTOR
+
+*** NEW ROOT ***************************************************
+
+?PR?TIMER0SHAREDINTERRUPT?MOTOR         -----    -----
+  +--> ?PR?MOTORNEXTEDGETICKS?MOTOR
+  +--> ?PR?_TIMER0LOADTICKS?MOTOR
+  +--> ?PR?MOTORSTARTPULSEFRAME?MOTOR
+
+?PR?MOTORSTARTPULSEFRAME?MOTOR          -----    -----
+  +--> ?PR?_MOTORCLAMPPULSE?MOTOR
+  +--> ?PR?MOTORNEXTEDGETICKS?MOTOR
+  +--> ?PR?_TIMER0LOADTICKS?MOTOR
+
+*** NEW ROOT ***************************************************
+
+?PR?USART?UART                          -----    -----
+  +--> ?PR?_SERVO_SETANGLE?SERVO
+
+
+
+SYMBOL TABLE OF MODULE:  InfraredCar (?C_STARTUP)
+
+  VALUE           TYPE          NAME
+  ----------------------------------
+
+  -------         MODULE        ?C_STARTUP
+  C:0302H         SEGMENT       ?C_C51STARTUP
+  I:0021H         SEGMENT       ?STACK
+  C:0000H         PUBLIC        ?C_STARTUP
+  D:00E0H         SYMBOL        ACC
+  D:00F0H         SYMBOL        B
+  D:0083H         SYMBOL        DPH
+  D:0082H         SYMBOL        DPL
+BL51 BANKED LINKER/LOCATER V6.22.2.0                                                  11/09/2026  23:27:32  PAGE 3
+
+
+  N:0000H         SYMBOL        IBPSTACK
+  N:0100H         SYMBOL        IBPSTACKTOP
+  N:0080H         SYMBOL        IDATALEN
+  C:0305H         SYMBOL        IDATALOOP
+  N:0000H         SYMBOL        PBPSTACK
+  N:0100H         SYMBOL        PBPSTACKTOP
+  N:0000H         SYMBOL        PDATALEN
+  N:0000H         SYMBOL        PDATASTART
+  N:0000H         SYMBOL        PPAGE
+  N:0000H         SYMBOL        PPAGEENABLE
+  D:00A0H         SYMBOL        PPAGE_SFR
+  D:0081H         SYMBOL        SP
+  C:0302H         SYMBOL        STARTUP1
+  N:0000H         SYMBOL        XBPSTACK
+  N:0000H         SYMBOL        XBPSTACKTOP
+  N:0000H         SYMBOL        XDATALEN
+  N:0000H         SYMBOL        XDATASTART
+  C:0000H         LINE#         126
+  C:0302H         LINE#         133
+  C:0304H         LINE#         134
+  C:0305H         LINE#         135
+  C:0306H         LINE#         136
+  C:0308H         LINE#         185
+  C:030BH         LINE#         196
+  -------         ENDMOD        ?C_STARTUP
+
+  -------         MODULE        MAIN
+  C:0000H         SYMBOL        _ICE_DUMMY_
+  D:0090H         PUBLIC        P1
+  C:0546H         PUBLIC        main
+  B:0090H.2       PUBLIC        LED
+  -------         PROC          MAIN
+  C:0546H         LINE#         6
+  C:0546H         LINE#         7
+  C:0546H         LINE#         8
+  C:0549H         LINE#         9
+  C:054CH         LINE#         10
+  C:054EH         LINE#         11
+  C:054EH         LINE#         12
+  C:054EH         LINE#         14
+  -------         ENDPROC       MAIN
+  -------         ENDMOD        MAIN
+
+  -------         MODULE        MOTOR
+  C:0000H         SYMBOL        _ICE_DUMMY_
+  D:0090H         PUBLIC        P1
+  B:00A8H.7       PUBLIC        EA
+  C:04D2H         SYMBOL        _MotorClampPulse
+  D:0008H         SYMBOL        timer_phase
+  B:0090H.3       PUBLIC        right
+  C:038EH         SYMBOL        MotorStartPulseFrame
+  B:0090H.0       PUBLIC        left
+  C:03EDH         SYMBOL        MotorNextEdgeTicks
+  D:0009H         SYMBOL        right_pulse_ticks
+  D:000BH         PUBLIC        ctrl_flag
+  D:0089H         PUBLIC        TMOD
+  D:000DH         PUBLIC        speedright
+BL51 BANKED LINKER/LOCATER V6.22.2.0                                                  11/09/2026  23:27:32  PAGE 4
+
+
+  C:052EH         SYMBOL        _Timer0LoadTicks
+  D:000FH         SYMBOL        left_pulse_ticks
+  D:0011H         PUBLIC        speedleft
+  D:0013H         PUBLIC        Lv
+  D:0015H         PUBLIC        Rv
+  B:00A8H.1       PUBLIC        ET0
+  B:0088H.5       PUBLIC        TF0
+  C:04AAH         PUBLIC        InitTimer0
+  D:008CH         PUBLIC        TH0
+  D:008AH         PUBLIC        TL0
+  D:0017H         SYMBOL        frame_elapsed_ticks
+  B:00B8H.1       PUBLIC        PT0
+  B:0088H.4       PUBLIC        TR0
+  C:0253H         PUBLIC        Timer0SharedInterrupt
+  D:0019H         SYMBOL        timer_interval_ticks
+  D:001BH         SYMBOL        steering_pulse_ticks
+  B:0090H.7       PUBLIC        steering_servo
+  -------         PROC          _TIMER0LOADTICKS
+  D:0006H         SYMBOL        ticks
+  -------         DO            
+  D:0004H         SYMBOL        reload
+  -------         ENDDO         
+  C:052EH         LINE#         27
+  C:052EH         LINE#         28
+  C:052EH         LINE#         31
+  C:0532H         LINE#         32
+  C:0535H         LINE#         33
+  C:0539H         LINE#         34
+  C:0541H         LINE#         35
+  C:0543H         LINE#         36
+  C:0545H         LINE#         37
+  -------         ENDPROC       _TIMER0LOADTICKS
+  -------         PROC          _MOTORCLAMPPULSE
+  D:0006H         SYMBOL        pulse
+  C:04D2H         LINE#         39
+  C:04D2H         LINE#         40
+  C:04D2H         LINE#         41
+  C:04DDH         LINE#         42
+  C:04E2H         LINE#         43
+  C:04EDH         LINE#         44
+  C:04F2H         LINE#         45
+  C:04F2H         LINE#         46
+  -------         ENDPROC       _MOTORCLAMPPULSE
+  -------         PROC          MOTORNEXTEDGETICKS
+  -------         DO            
+  D:0006H         SYMBOL        next
+  -------         ENDDO         
+  C:03EDH         LINE#         48
+  C:03EDH         LINE#         49
+  C:03EDH         LINE#         50
+  C:03F1H         LINE#         52
+  C:0404H         LINE#         53
+  C:0408H         LINE#         54
+  C:041BH         LINE#         55
+  C:041FH         LINE#         56
+  C:0432H         LINE#         57
+  C:0436H         LINE#         58
+BL51 BANKED LINKER/LOCATER V6.22.2.0                                                  11/09/2026  23:27:32  PAGE 5
+
+
+  C:0436H         LINE#         59
+  -------         ENDPROC       MOTORNEXTEDGETICKS
+  -------         PROC          MOTORSTARTPULSEFRAME
+  -------         DO            
+  D:0006H         SYMBOL        next
+  -------         ENDDO         
+  C:038EH         LINE#         61
+  C:038EH         LINE#         62
+  C:038EH         LINE#         65
+  C:0394H         LINE#         66
+  C:0394H         LINE#         67
+  C:039AH         LINE#         68
+  C:03A0H         LINE#         69
+  C:03A2H         LINE#         71
+  C:03A2H         LINE#         75
+  C:03AFH         LINE#         76
+  C:03BDH         LINE#         77
+  C:03BDH         LINE#         78
+  C:03C8H         LINE#         79
+  C:03D3H         LINE#         80
+  C:03D9H         LINE#         82
+  C:03DBH         LINE#         83
+  C:03DDH         LINE#         84
+  C:03DFH         LINE#         85
+  C:03E4H         LINE#         86
+  C:03E7H         LINE#         87
+  C:03EAH         LINE#         88
+  -------         ENDPROC       MOTORSTARTPULSEFRAME
+  -------         PROC          INITTIMER0
+  C:04AAH         LINE#         91
+  C:04AAH         LINE#         92
+  C:04AAH         LINE#         93
+  C:04ACH         LINE#         94
+  C:04B4H         LINE#         95
+  C:04B6H         LINE#         96
+  C:04B8H         LINE#         97
+  C:04BAH         LINE#         98
+  C:04BFH         LINE#         99
+  C:04C1H         LINE#         100
+  C:04C3H         LINE#         101
+  C:04C9H         LINE#         102
+  C:04CBH         LINE#         103
+  C:04CDH         LINE#         104
+  C:04CFH         LINE#         105
+  C:04D1H         LINE#         106
+  -------         ENDPROC       INITTIMER0
+  -------         PROC          TIMER0SHAREDINTERRUPT
+  -------         DO            
+  D:0006H         SYMBOL        next
+  -------         ENDDO         
+  C:0253H         LINE#         108
+  C:0264H         LINE#         112
+  C:0266H         LINE#         113
+  C:026DH         LINE#         114
+  C:026DH         LINE#         115
+  C:0270H         LINE#         117
+  C:0270H         LINE#         119
+BL51 BANKED LINKER/LOCATER V6.22.2.0                                                  11/09/2026  23:27:32  PAGE 6
+
+
+  C:027CH         LINE#         120
+  C:0282H         LINE#         121
+  C:0282H         LINE#         122
+  C:028DH         LINE#         123
+  C:028FH         LINE#         124
+  C:029AH         LINE#         125
+  C:029CH         LINE#         126
+  C:02A7H         LINE#         127
+  C:02A9H         LINE#         129
+  C:02ACH         LINE#         130
+  C:02B2H         LINE#         131
+  C:02B2H         LINE#         132
+  C:02B8H         LINE#         133
+  C:02BAH         LINE#         135
+  C:02BAH         LINE#         136
+  C:02BDH         LINE#         137
+  C:02CAH         LINE#         138
+  C:02CCH         LINE#         140
+  C:02CCH         LINE#         142
+  C:02D7H         LINE#         143
+  C:02E4H         LINE#         144
+  C:02E4H         LINE#         145
+  C:02EAH         LINE#         146
+  C:02F0H         LINE#         147
+  C:02F0H         LINE#         149
+  C:02F3H         LINE#         150
+  -------         ENDPROC       TIMER0SHAREDINTERRUPT
+  -------         ENDMOD        MOTOR
+
+  -------         MODULE        UART
+  C:0000H         SYMBOL        _ICE_DUMMY_
+  D:0090H         PUBLIC        P1
+  B:00A8H.7       PUBLIC        EA
+  C:0176H         PUBLIC        Usart
+  C:0513H         PUBLIC        Uart_Init
+  B:00A8H.4       PUBLIC        ES
+  B:0098H.0       PUBLIC        RI
+  D:0099H         PUBLIC        SBUF
+  D:0087H         PUBLIC        PCON
+  D:0098H         PUBLIC        SCON
+  D:0089H         PUBLIC        TMOD
+  B:00A8H.3       PUBLIC        ET1
+  D:008DH         PUBLIC        TH1
+  D:008BH         PUBLIC        TL1
+  B:0090H.2       PUBLIC        LED
+  B:0088H.4       PUBLIC        TR0
+  B:0088H.6       PUBLIC        TR1
+  D:001FH         PUBLIC        Current_mode
+  -------         PROC          UART_INIT
+  C:0513H         LINE#         9
+  C:0513H         LINE#         10
+  C:0513H         LINE#         11
+  C:0516H         LINE#         12
+  C:0519H         LINE#         13
+  C:051CH         LINE#         14
+  C:051FH         LINE#         15
+  C:0522H         LINE#         16
+BL51 BANKED LINKER/LOCATER V6.22.2.0                                                  11/09/2026  23:27:32  PAGE 7
+
+
+  C:0525H         LINE#         17
+  C:0527H         LINE#         18
+  C:0529H         LINE#         19
+  C:052BH         LINE#         20
+  C:052DH         LINE#         21
+  -------         ENDPROC       UART_INIT
+  -------         PROC          USART
+  -------         DO            
+  D:0007H         SYMBOL        receiveData
+  -------         ENDDO         
+  C:0176H         LINE#         22
+  C:0193H         LINE#         25
+  C:0195H         LINE#         26
+  C:0197H         LINE#         31
+  C:01B5H         LINE#         32
+  C:01B5H         LINE#         33
+  C:01B5H         LINE#         34
+  C:01B8H         LINE#         35
+  C:01B8H         LINE#         36
+  C:01B8H         LINE#         37
+  C:01BAH         LINE#         38
+  C:01BAH         LINE#         39
+  C:01BDH         LINE#         40
+  C:01BDH         LINE#         41
+  C:01BDH         LINE#         42
+  C:01BFH         LINE#         43
+  C:01BFH         LINE#         44
+  C:01C2H         LINE#         45
+  C:01C2H         LINE#         46
+  C:01C2H         LINE#         47
+  C:01C4H         LINE#         48
+  C:01C4H         LINE#         49
+  C:01C7H         LINE#         50
+  C:01C9H         LINE#         51
+  C:01CBH         LINE#         52
+  C:01CDH         LINE#         53
+  C:01CDH         LINE#         54
+  C:01D0H         LINE#         55
+  C:01D2H         LINE#         56
+  C:01D4H         LINE#         57
+  C:01D4H         LINE#         58
+  C:01D7H         LINE#         59
+  C:01DBH         LINE#         61
+  C:01DBH         LINE#         62
+  C:01DEH         LINE#         63
+  C:01E7H         LINE#         65
+  C:01E7H         LINE#         67
+  C:01E7H         LINE#         69
+  C:01EDH         LINE#         70
+  C:0200H         LINE#         71
+  C:0200H         LINE#         72
+  C:020EH         LINE#         73
+  C:0216H         LINE#         74
+  C:021EH         LINE#         75
+  C:022CH         LINE#         76
+  C:0238H         LINE#         77
+  C:0238H         LINE#         79
+BL51 BANKED LINKER/LOCATER V6.22.2.0                                                  11/09/2026  23:27:32  PAGE 8
+
+
+  -------         ENDPROC       USART
+  -------         ENDMOD        UART
+
+  -------         MODULE        DELAY
+  C:0000H         SYMBOL        _ICE_DUMMY_
+  C:04F3H         PUBLIC        _delay_ms
+  C:000EH         PUBLIC        _delay_us
+  -------         PROC          _DELAY_US
+  D:0006H         SYMBOL        t
+  C:000EH         LINE#         2
+  C:000EH         LINE#         3
+  C:000EH         LINE#         4
+  C:0015H         LINE#         5
+  C:001EH         LINE#         6
+  -------         ENDPROC       _DELAY_US
+  -------         PROC          _DELAY_MS
+  D:0006H         SYMBOL        t
+  -------         DO            
+  D:0004H         SYMBOL        i
+  D:0002H         SYMBOL        j
+  -------         ENDDO         
+  C:04F3H         LINE#         8
+  C:04F3H         LINE#         9
+  C:04F3H         LINE#         10
+  C:04F6H         LINE#         11
+  C:04FDH         LINE#         12
+  C:0512H         LINE#         13
+  -------         ENDPROC       _DELAY_MS
+  -------         ENDMOD        DELAY
+
+  -------         MODULE        SERVO
+  C:0000H         SYMBOL        _ICE_DUMMY_
+  D:0090H         PUBLIC        P1
+  C:0437H         PUBLIC        _Servo_SetAngle
+  C:0550H         PUBLIC        Servo_Timer0_Init
+  D:001DH         PUBLIC        servo_pulse_ticks
+  B:00A8H.1       PUBLIC        ET0
+  -------         PROC          SERVO_TIMER0_INIT
+  C:0550H         LINE#         13
+  C:0550H         LINE#         14
+  C:0550H         LINE#         16
+  C:0557H         LINE#         17
+  -------         ENDPROC       SERVO_TIMER0_INIT
+  -------         PROC          _SERVO_SETANGLE
+  D:0006H         SYMBOL        angle
+  -------         DO            
+  B:0020H.1       SYMBOL        timer0_irq_enabled
+  -------         ENDDO         
+  C:0437H         LINE#         20
+  C:0437H         LINE#         21
+  C:0437H         LINE#         24
+  C:0440H         LINE#         25
+  C:0444H         LINE#         26
+  C:044DH         LINE#         27
+  C:0451H         LINE#         29
+  C:0455H         LINE#         30
+  C:0457H         LINE#         31
+BL51 BANKED LINKER/LOCATER V6.22.2.0                                                  11/09/2026  23:27:32  PAGE 9
+
+
+  C:0472H         LINE#         32
+  C:0476H         LINE#         33
+  -------         ENDPROC       _SERVO_SETANGLE
+  -------         ENDMOD        SERVO
+
+  -------         MODULE        ?C?UIDIV
+  C:0026H         PUBLIC        ?C?UIDIV
+  -------         ENDMOD        ?C?UIDIV
+
+  -------         MODULE        ?C?ULDIV
+  C:00B7H         PUBLIC        ?C?ULDIV
+  -------         ENDMOD        ?C?ULDIV
+
+  -------         MODULE        ?C?LIMUL
+  C:0149H         PUBLIC        ?C?LIMUL
+  -------         ENDMOD        ?C?LIMUL
+
+*** WARNING L16: UNCALLED SEGMENT, IGNORED FOR OVERLAY PROCESS
+    SEGMENT: ?PR?_DELAY_US?DELAY
+
+*** WARNING L16: UNCALLED SEGMENT, IGNORED FOR OVERLAY PROCESS
+    SEGMENT: ?PR?_DELAY_MS?DELAY
+
+*** WARNING L15: MULTIPLE CALL TO SEGMENT
+    SEGMENT: ?PR?_SERVO_SETANGLE?SERVO
+    CALLER1: ?C_C51STARTUP
+    CALLER2: ?PR?USART?UART
+
+Program Size: data=33.2 xdata=0 code=1358
+LINK/LOCATE RUN COMPLETE.  3 WARNING(S),  0 ERROR(S)

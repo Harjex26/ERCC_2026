@@ -1,0 +1,1 @@
+"Delay\delay.c" OPTIMIZE (8,SPEED) BROWSE INCDIR(.\Delay;.\Motor;.\Servo;.\Uart;..\ERCC_2026) DEBUG OBJECTEXTEND PRINT(.\delay.lst) TABS (2) OBJECT(delay.obj)

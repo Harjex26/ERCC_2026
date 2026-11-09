@@ -1,0 +1,106 @@
+C51 COMPILER V9.59.0.0   UART                                                              11/09/2026 23:27:32 PAGE 1   
+
+
+C51 COMPILER V9.59.0.0, COMPILATION OF MODULE UART
+OBJECT MODULE PLACED IN Uart.obj
+COMPILER INVOKED BY: D:\Keil5\C51\BIN\C51.EXE Uart\Uart.c OPTIMIZE(8,SPEED) BROWSE INCDIR(.\Delay;.\Motor;.\Servo;.\Uart
+                    -;..\ERCC_2026) DEBUG OBJECTEXTEND PRINT(.\Uart.lst) TABS(2) OBJECT(Uart.obj)
+
+line level    source
+
+   1          #include "uart.h"
+   2          #include "motor.h"
+   3          #include "delay.h"
+   4          #include "servo.h"
+   5          
+   6          unsigned char Current_mode=Stop;
+   7          extern int ctrl_flag;
+   8          
+   9          void Uart_Init()  //定时器1作为波特率发生器
+  10          {
+  11   1        PCON &= 0x7F;  // 波特率不倍速（SMOD=0）
+  12   1        SCON = 0x50;   // 8位数据，1位停止位，可变波特率（方式1）
+  13   1        TMOD &= 0x0F;  // 清除定时器1模式位
+  14   1        TMOD |= 0x20;  // 定时器1工作在模式2（8位自动重装）
+  15   1        TL1 = 0xFD;    // 9600波特率初值（11.0592MHz晶振）
+  16   1        TH1 = 0xFD;    // 定时器1重装值（与初值相同）
+  17   1        ET1 = 0;       // 禁止定时器1中断（无需中断，仅用于波特率发生器）
+  18   1        TR1 = 1;       // 启动定时器1
+  19   1        EA = 1;        // 开放总中断
+  20   1        ES = 1;        // 开放串口中断
+  21   1      }
+  22          void Usart() interrupt 4
+  23          {
+  24   1        unsigned char receiveData;
+  25   1        receiveData=SBUF;
+  26   1        RI = 0;
+  27   1      
+  28   1        // 只有行驶指令才允许动行驶状态：喂驱动看门狗 + 重写 Lv/Rv。
+  29   1        // 舵机指令和其它任何字节（回车换行、包头等）都直接返回，
+  30   1        // 否则停车后按一下舵机键，会按 Current_mode 把上一档速度再走一遍。
+  31   1        switch(receiveData)
+  32   1        {
+  33   2          case 'W':
+  34   2            Current_mode=Go;
+  35   2            TR0 = 1;
+  36   2            LED = 0;
+  37   2            break;
+  38   2          case 'A':
+  39   2            Current_mode=Left;
+  40   2            TR0 = 1;
+  41   2            LED = 0;
+  42   2            break;
+  43   2          case 'S':
+  44   2            Current_mode = Back;
+  45   2            TR0 = 1;
+  46   2            LED = 0;
+  47   2            break;
+  48   2          case 'D':
+  49   2            Current_mode=Right;
+  50   2            TR0 = 1;
+  51   2            LED = 0;
+  52   2            break;
+  53   2          case 'O':
+  54   2            Current_mode=Stop;
+C51 COMPILER V9.59.0.0   UART                                                              11/09/2026 23:27:32 PAGE 2   
+
+  55   2            LED = 1;
+  56   2            break;
+  57   2          case 'E':
+  58   2            Current_mode=Stop;
+  59   2            Servo_SetAngle(200U);
+  60   2            return;
+  61   2          case 'F':
+  62   2            Current_mode=Stop;
+  63   2            Servo_SetAngle(SERVO_INITIAL_ANGLE);
+  64   2            return;
+  65   2          default:
+  66   2            return;
+  67   2        }
+  68   1      
+  69   1        ctrl_flag=0;
+  70   1        switch(Current_mode)
+  71   1        {
+  72   2          case Stop: Lv=Lv_zero;Rv=Rv_zero;                           break;
+  73   2          case Go:   Lv=MAX_SPEEDL*0.5;Rv=MAX_SPEEDR;                     break;
+  74   2          case Back: Lv=-MAX_SPEEDL;Rv=-MAX_SPEEDR;                   break;
+  75   2          case Right: Lv=MAX_SPEEDL;Rv=-MAX_SPEEDR;                   break;
+  76   2          case Left: Lv=-MAX_SPEEDL;Rv=MAX_SPEEDR;                    break;
+  77   2        }
+  78   1      //  delay_ms(50);
+  79   1      }
+  80            
+
+
+MODULE INFORMATION:   STATIC OVERLAYABLE
+   CODE SIZE        =    248    ----
+   CONSTANT SIZE    =   ----    ----
+   XDATA SIZE       =   ----    ----
+   PDATA SIZE       =   ----    ----
+   DATA SIZE        =      1    ----
+   IDATA SIZE       =   ----    ----
+   BIT SIZE         =   ----    ----
+END OF MODULE INFORMATION.
+
+
+C51 COMPILATION COMPLETE.  0 WARNING(S),  0 ERROR(S)

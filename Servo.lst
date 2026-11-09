@@ -1,0 +1,57 @@
+C51 COMPILER V9.59.0.0   SERVO                                                             11/09/2026 23:27:32 PAGE 1   
+
+
+C51 COMPILER V9.59.0.0, COMPILATION OF MODULE SERVO
+OBJECT MODULE PLACED IN Servo.obj
+COMPILER INVOKED BY: D:\Keil5\C51\BIN\C51.EXE Servo\Servo.c OPTIMIZE(8,SPEED) BROWSE INCDIR(.\Delay;.\Motor;.\Servo;.\Ua
+                    -rt;..\ERCC_2026) DEBUG OBJECTEXTEND PRINT(.\Servo.lst) TABS(2) OBJECT(Servo.obj)
+
+line level    source
+
+   1          #include "servo.h"
+   2          #include "motor.h"
+   3          
+   4          #define SERVO_MIN_TICKS  461U
+   5          #define SERVO_MAX_TICKS 2304U
+   6          
+   7          #define SERVO_TICKS(angle) (SERVO_MIN_TICKS + \
+   8            (unsigned int)(((unsigned long)(angle) * \
+   9            (SERVO_MAX_TICKS - SERVO_MIN_TICKS)) / 270UL))
+  10          
+  11          volatile unsigned int servo_pulse_ticks = SERVO_TICKS(SERVO_MIN_ANGLE);
+  12          
+  13          void Servo_Timer0_Init(void)
+  14          {
+  15   1        /* boot value MUST go through the clamp: 0.5ms would sit on the mechanical end stop */
+  16   1        Servo_SetAngle(SERVO_INITIAL_ANGLE);
+  17   1        InitTimer0();
+  18   1      }
+  19          
+  20          void Servo_SetAngle(unsigned int angle)
+  21          {
+  22   1        bit timer0_irq_enabled;
+  23   1      
+  24   1        if(angle < SERVO_MIN_ANGLE)
+  25   1          angle = SERVO_MIN_ANGLE;
+  26   1        if(angle > SERVO_MAX_ANGLE)
+  27   1          angle = SERVO_MAX_ANGLE;
+  28   1      
+  29   1        timer0_irq_enabled = ET0;
+  30   1        ET0 = 0;
+  31   1        servo_pulse_ticks = SERVO_TICKS(angle);
+  32   1        ET0 = timer0_irq_enabled;
+  33   1      }
+
+
+MODULE INFORMATION:   STATIC OVERLAYABLE
+   CODE SIZE        =     74    ----
+   CONSTANT SIZE    =   ----    ----
+   XDATA SIZE       =   ----    ----
+   PDATA SIZE       =   ----    ----
+   DATA SIZE        =      2    ----
+   IDATA SIZE       =   ----    ----
+   BIT SIZE         =   ----       1
+END OF MODULE INFORMATION.
+
+
+C51 COMPILATION COMPLETE.  0 WARNING(S),  0 ERROR(S)
