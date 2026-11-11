@@ -20,8 +20,8 @@ void debugTask(void const * argument)
 //		       (unsigned int)tof200c_distance_mm[4],
 //		       (unsigned int)tof200c_range_status[4]);
 
-		printf("%u,%u,%u,%u,%u,%u,%u,%u\r\n",B1,B2,B3,B4,B5,B6,B7,B8);
+		printf("%u,%u,%u,%u,%u,%u,%u,%u,%u,%u\r\n",B1,B2,B3,B4,B5,B6,B7,B8,F1,F2);
 		
-		osDelay(20U);
+		osDelay(20U); 
   }
 }

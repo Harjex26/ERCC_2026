@@ -79,6 +79,10 @@ void Error_Handler(void);
 #define XSHUT5_GPIO_Port GPIOA
 #define B8_Pin GPIO_PIN_7
 #define B8_GPIO_Port GPIOE
+#define F1_Pin GPIO_PIN_8
+#define F1_GPIO_Port GPIOE
+#define F2_Pin GPIO_PIN_9
+#define F2_GPIO_Port GPIOE
 #define LED_Pin GPIO_PIN_7
 #define LED_GPIO_Port GPIOD
 #define B1_Pin GPIO_PIN_0

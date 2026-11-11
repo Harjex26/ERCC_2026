@@ -58,9 +58,11 @@ void MX_GPIO_Init(void)
   HAL_GPIO_WritePin(LED_GPIO_Port, LED_Pin, GPIO_PIN_RESET);
 
   /*Configure GPIO pins : B3_Pin B4_Pin B5_Pin B6_Pin
-                           B7_Pin B8_Pin B1_Pin B2_Pin */
+                           B7_Pin B8_Pin F1_Pin F2_Pin
+                           B1_Pin B2_Pin */
   GPIO_InitStruct.Pin = B3_Pin|B4_Pin|B5_Pin|B6_Pin
-                          |B7_Pin|B8_Pin|B1_Pin|B2_Pin;
+                          |B7_Pin|B8_Pin|F1_Pin|F2_Pin
+                          |B1_Pin|B2_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_INPUT;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   HAL_GPIO_Init(GPIOE, &GPIO_InitStruct);
