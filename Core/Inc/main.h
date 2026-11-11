@@ -83,6 +83,10 @@ void Error_Handler(void);
 #define F1_GPIO_Port GPIOE
 #define F2_Pin GPIO_PIN_9
 #define F2_GPIO_Port GPIOE
+#define Wheel_L_Pin GPIO_PIN_11
+#define Wheel_L_GPIO_Port GPIOE
+#define Wheel_R_Pin GPIO_PIN_13
+#define Wheel_R_GPIO_Port GPIOE
 #define LED_Pin GPIO_PIN_7
 #define LED_GPIO_Port GPIOD
 #define B1_Pin GPIO_PIN_0

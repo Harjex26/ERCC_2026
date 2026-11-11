@@ -26,7 +26,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include "../../Drv/drv_servo.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -91,9 +91,9 @@ int main(void)
 
   /* Initialize all configured peripherals */
   MX_GPIO_Init();
-  MX_TIM1_Init();
   MX_USART3_UART_Init();
   MX_I2C2_Init();
+  MX_TIM2_Init();
   /* USER CODE BEGIN 2 */
 //     
 //    HAL_NVIC_SetPriority(EXTI0_IRQn, 0, 0);
@@ -112,8 +112,7 @@ int main(void)
 //    HAL_NVIC_EnableIRQ(EXTI15_10_IRQn);
  
      
-    HAL_TIM_PWM_Start(&htim1,TIM_CHANNEL_2);
-    HAL_TIM_PWM_Start(&htim1,TIM_CHANNEL_4);
+    servo_init();
 
   /* USER CODE END 2 */
 
@@ -197,7 +196,11 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
     HAL_IncTick();
   }
   /* USER CODE BEGIN Callback 1 */
-
+  /* TIM2：10us 更新中断，软件 PWM 驱动左右轮连续旋转舵机 */
+  if (htim->Instance == TIM2)
+  {
+    servo_tick();
+  }
   /* USER CODE END Callback 1 */
 }
 

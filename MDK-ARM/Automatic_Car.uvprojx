@@ -749,16 +749,6 @@
           <GroupName>Bsp</GroupName>
           <Files>
             <File>
-              <FileName>bsp_servo.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\Bsp\bsp_servo.c</FilePath>
-            </File>
-            <File>
-              <FileName>bsp_servo.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>..\Bsp\bsp_servo.h</FilePath>
-            </File>
-            <File>
               <FileName>bsp_tof200c.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\Bsp\bsp_tof200c.c</FilePath>
