@@ -126,18 +126,19 @@ int main(void)
   while (1)
   {
     /* 轮子：W 前进 / S 后退 / A 左转 / D 右转 / O 停止；
-     * 升降舵机：E 降下 / F 抬起；其它字符一律丢弃。 */
+     * 升降舵机：E 抬起/放下切换一次；F 抬起 -> 保持一段时间 -> 自动放下；
+     * 其它字符一律丢弃。 */
     while ((bluetoothData = bluetooth_rx()) != 0u)
     {
       /* E / F 只动升降舵机，不改变轮子状态，也不刷新轮子的超时计时 */
       if (bluetoothData == 'E')
       {
-        servo_lift_update(SERVO_LIFT_DOWN);
+        servo_toggle();
         continue;
       }
       if (bluetoothData == 'F')
       {
-        servo_lift_update(SERVO_LIFT_UP);
+        servo_lift_cycle_start();
         continue;
       }
 
@@ -152,6 +153,9 @@ int main(void)
         wheelCmdTick = HAL_GetTick();
       }
     }
+
+    /* 推进 F 键“抬起 -> 保持 -> 放下”的定时流程 */
+    servo_poll();
 
     /* 超过 WHEEL_CMD_TIMEOUT_MS 没收到新的有效命令，自动回停止（引脚常低） */
     if (wheelState != WHEEL_STOP &&
