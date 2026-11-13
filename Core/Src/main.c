@@ -38,7 +38,7 @@
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
 /* 超过这个时间（毫秒）没收到有效方向命令，轮子自动回到停止 */
-#define WHEEL_CMD_TIMEOUT_MS   300u
+#define WHEEL_CMD_TIMEOUT_MS   150u
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
