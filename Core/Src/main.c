@@ -37,8 +37,15 @@
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-/* 超过这个时间（毫秒）没收到有效方向命令，轮子自动回到停止 */
-#define WHEEL_CMD_TIMEOUT_MS   150u
+/* 超过对应时间（毫秒）没收到有效方向命令，轮子自动回到停止：
+ * 前进/后退 200ms，左转/右转 50ms */
+#define WHEEL_TIMEOUT_FB_MS    200u
+#define WHEEL_TIMEOUT_LR_MS    50u
+/* L/R 键：先定长转向的时长（毫秒），与 A/D 的 WHEEL_TIMEOUT_LR_MS 相互独立 */
+#define TURN_SEQ_MS            250u
+/* L/R 序列相位 */
+#define TURN_SEQ_IDLE          0u
+#define TURN_SEQ_TURNING       1u
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -90,6 +97,10 @@ int main(void)
   uint8_t  wheelState    = WHEEL_STOP;
   uint8_t  wheelCmd      = 0;
   uint32_t wheelCmdTick  = 0;
+  /* L/R 键的"定长转向 -> 升降动作"序列 */
+  uint8_t  turnSeqPhase  = TURN_SEQ_IDLE;
+  uint8_t  turnSeqState  = WHEEL_STOP;
+  uint32_t turnSeqTick   = 0;
   /* USER CODE END 1 */
 
   /* MCU Configuration--------------------------------------------------------*/
@@ -127,6 +138,7 @@ int main(void)
   {
     /* 轮子：W 前进 / S 后退 / A 左转 / D 右转 / O 停止；
      * 升降舵机：E 抬起/放下切换一次；F 抬起 -> 保持一段时间 -> 自动放下；
+     * L / R：先按 TURN_SEQ_MS 定长左/右转，转完再执行和 F 一样的升降动作；
      * 其它字符一律丢弃。 */
     while ((bluetoothData = bluetooth_rx()) != 0u)
     {
@@ -142,6 +154,27 @@ int main(void)
         continue;
       }
 
+      /* L / R：先定长转向，转完再执行 F 键的升降动作 */
+      if (bluetoothData == 'L' || bluetoothData == 'R')
+      {
+        if (turnSeqPhase == TURN_SEQ_IDLE)   /* 序列进行中重复按忽略 */
+        {
+          turnSeqState = (bluetoothData == 'L') ? WHEEL_LEFT : WHEEL_RIGHT;
+          wheel(turnSeqState);
+          wheelState   = turnSeqState;
+          turnSeqTick  = HAL_GetTick();
+          wheelCmdTick = turnSeqTick;
+          turnSeqPhase = TURN_SEQ_TURNING;
+        }
+        continue;
+      }
+
+      /* 定长转向进行中：忽略 W/S/A/D/O，避免和转向序列抢轮子 */
+      if (turnSeqPhase != TURN_SEQ_IDLE)
+      {
+        continue;
+      }
+
       wheelCmd = wheel_cmd_to_state(bluetoothData);
       if (wheelCmd != WHEEL_CMD_NONE)
       {
@@ -154,15 +187,32 @@ int main(void)
       }
     }
 
+    /* L/R 键：定长转向结束后停车，并执行与 F 键相同的升降动作 */
+    if (turnSeqPhase == TURN_SEQ_TURNING &&
+        (HAL_GetTick() - turnSeqTick) >= TURN_SEQ_MS)
+    {
+      wheel(WHEEL_STOP);
+      wheelState   = WHEEL_STOP;
+      turnSeqPhase = TURN_SEQ_IDLE;
+      servo_lift_cycle_start();
+    }
+
     /* 推进 F 键“抬起 -> 保持 -> 放下”的定时流程 */
     servo_poll();
 
-    /* 超过 WHEEL_CMD_TIMEOUT_MS 没收到新的有效命令，自动回停止（引脚常低） */
-    if (wheelState != WHEEL_STOP &&
-        (HAL_GetTick() - wheelCmdTick) >= WHEEL_CMD_TIMEOUT_MS)
+    /* 超过对应时间没收到新的有效命令，自动回停止（引脚常低）：
+     * 前进/后退 200ms，左转/右转 50ms */
+    if (turnSeqPhase == TURN_SEQ_IDLE && wheelState != WHEEL_STOP)
     {
-      wheel(WHEEL_STOP);
-      wheelState = WHEEL_STOP;
+      const uint32_t timeout = (wheelState == WHEEL_FORWARD ||
+                                wheelState == WHEEL_BACKWARD)
+                                   ? WHEEL_TIMEOUT_FB_MS
+                                   : WHEEL_TIMEOUT_LR_MS;
+      if ((HAL_GetTick() - wheelCmdTick) >= timeout)
+      {
+        wheel(WHEEL_STOP);
+        wheelState = WHEEL_STOP;
+      }
     }
 
     /* USER CODE END WHILE */
