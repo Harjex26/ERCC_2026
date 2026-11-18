@@ -27,19 +27,38 @@ static const TOF200C_ModeConfig mode_config[] = {
 
 static VL53L0X_Dev_t tof_devices[TOF200C_SENSOR_COUNT];
 static const uint8_t tof_i2c_addresses[TOF200C_SENSOR_COUNT] = {
+#if (TOF200C_TEST_SENSOR == 1U)
+    TOF200C_SENSOR1_I2C_ADDRESS
+#elif (TOF200C_TEST_SENSOR == 2U)
+    TOF200C_SENSOR2_I2C_ADDRESS
+#elif (TOF200C_TEST_SENSOR == 3U)
+    TOF200C_SENSOR3_I2C_ADDRESS
+#elif (TOF200C_TEST_SENSOR == 4U)
+    TOF200C_SENSOR4_I2C_ADDRESS
+#elif (TOF200C_TEST_SENSOR == 5U)
+    TOF200C_SENSOR5_I2C_ADDRESS
+#else
+    /* 多路模式：TOF1~TOF5 分别分配 0x54/0x56/0x58/0x5A/0x5C */
     TOF200C_SENSOR1_I2C_ADDRESS,
     TOF200C_SENSOR2_I2C_ADDRESS,
     TOF200C_SENSOR3_I2C_ADDRESS,
     TOF200C_SENSOR4_I2C_ADDRESS,
     TOF200C_SENSOR5_I2C_ADDRESS
+#endif
 };
 static VL53L0X_Error last_error = VL53L0X_ERROR_NONE;
 static uint32_t last_hal_error = HAL_I2C_ERROR_NONE;
 static const char *last_stage = "idle";
 static uint8_t last_sensor = 0U;
 
+/*
+ * 按 TOF200C_TEST_SENSOR 选择要驱动哪一路 XSHUT：
+ *   1~5：固定驱动对应那一路（单路测试，sensor_index 恒为 0，忽略它）；
+ *   0  ：多路模式，按 sensor_index 依次选择 XSHUT1~XSHUT5。
+ */
 static void set_xshut(uint8_t sensor_index, GPIO_PinState state)
 {
+#if (TOF200C_TEST_SENSOR == 0U)
     switch (sensor_index) {
     case 0U:
         HAL_GPIO_WritePin(XSHUT1_GPIO_Port, XSHUT1_Pin, state);
@@ -59,6 +78,20 @@ static void set_xshut(uint8_t sensor_index, GPIO_PinState state)
     default:
         break;
     }
+#else
+    (void)sensor_index;
+#if   (TOF200C_TEST_SENSOR == 1U)
+    HAL_GPIO_WritePin(XSHUT1_GPIO_Port, XSHUT1_Pin, state);
+#elif (TOF200C_TEST_SENSOR == 2U)
+    HAL_GPIO_WritePin(XSHUT2_GPIO_Port, XSHUT2_Pin, state);
+#elif (TOF200C_TEST_SENSOR == 3U)
+    HAL_GPIO_WritePin(XSHUT3_GPIO_Port, XSHUT3_Pin, state);
+#elif (TOF200C_TEST_SENSOR == 4U)
+    HAL_GPIO_WritePin(XSHUT4_GPIO_Port, XSHUT4_Pin, state);
+#else
+    HAL_GPIO_WritePin(XSHUT5_GPIO_Port, XSHUT5_Pin, state);
+#endif
+#endif
 }
 
 static void disable_all_sensors(void)

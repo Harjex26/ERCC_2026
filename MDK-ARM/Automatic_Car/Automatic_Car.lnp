@@ -3,6 +3,7 @@
 "automatic_car\main.o"
 "automatic_car\gpio.o"
 "automatic_car\freertos.o"
+"automatic_car\dma.o"
 "automatic_car\i2c.o"
 "automatic_car\tim.o"
 "automatic_car\usart.o"
