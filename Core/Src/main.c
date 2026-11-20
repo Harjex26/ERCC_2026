@@ -40,7 +40,7 @@
 /* 超过对应时间（毫秒）没收到有效方向命令，轮子自动回到停止：
  * 前进/后退 200ms，左转/右转 50ms */
 #define WHEEL_TIMEOUT_FB_MS    200u
-#define WHEEL_TIMEOUT_LR_MS    50u
+#define WHEEL_TIMEOUT_LR_MS    100u
 /* L/R 键：先定长转向的时长（毫秒），与 A/D 的 WHEEL_TIMEOUT_LR_MS 相互独立 */
 #define TURN_SEQ_MS            250u
 /* L/R 序列相位 */
@@ -138,11 +138,12 @@ int main(void)
   {
     /* 轮子：W 前进 / S 后退 / A 左转 / D 右转 / O 停止；
      * 升降舵机：E 抬起/放下切换一次；F 抬起 -> 保持一段时间 -> 自动放下；
+     * K：连续升降开/关；
      * L / R：先按 TURN_SEQ_MS 定长左/右转，转完再执行和 F 一样的升降动作；
      * 其它字符一律丢弃。 */
     while ((bluetoothData = bluetooth_rx()) != 0u)
     {
-      /* E / F 只动升降舵机，不改变轮子状态，也不刷新轮子的超时计时 */
+      /* E / F / K 只动升降舵机，不改变轮子状态，也不刷新轮子的超时计时 */
       if (bluetoothData == 'E')
       {
         servo_toggle();
@@ -151,6 +152,11 @@ int main(void)
       if (bluetoothData == 'F')
       {
         servo_lift_cycle_start();
+        continue;
+      }
+      if (bluetoothData == 'K')
+      {
+        servo_k_toggle();
         continue;
       }
 
@@ -197,7 +203,7 @@ int main(void)
       servo_lift_cycle_start();
     }
 
-    /* 推进 F 键“抬起 -> 保持 -> 放下”的定时流程 */
+    /* 推进 F / K 键的定时流程 */
     servo_poll();
 
     /* 超过对应时间没收到新的有效命令，自动回停止（引脚常低）：

@@ -21,9 +21,9 @@
  * 默认 1.1ms / 1.9ms；实测还嫌慢就继续往 90 / 210 调（建议不要超出 0.9~2.1ms）。
  * 左右轮转速不一致时，用这 4 个宏单独补偿。 */
 #define PULSE_L_CW           110u   /* 左轮顺时针：1.1ms */
-#define PULSE_L_CCW          190u   /* 左轮逆时针：1.9ms */
+#define PULSE_L_CCW          250u   /* 左轮逆时针：2.5ms / 1.7ms*/
 #define PULSE_R_CW           110u   /* 右轮顺时针：1.1ms */
-#define PULSE_R_CCW          190u   /* 右轮逆时针：1.9ms */
+#define PULSE_R_CCW          250u   /* 右轮逆时针：2.5ms / 1.7ms */
 
 /* 方向：0 = 停，1 = 顺时针，2 = 逆时针 */
 #define DIR_STOP             0u
