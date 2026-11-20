@@ -45,10 +45,10 @@
  *   转满时间就停下 TRACK_TURN_REST_MS，让测距刷新后再决定下一段。
  * 好处：小角度不会因为速度太低落进舵机死区，也不会一路转过头来回摆。
  */
-#define TRACK_TURN_MS_PER_DEG  6U     /* 每 1 度方位角对应的旋转维持时间（ms） */
+#define TRACK_TURN_MS_PER_DEG  3U     /* 每 1 度方位角对应的旋转维持时间（ms） */
 #define TRACK_TURN_MS_MIN      40U    /* 单次旋转最短维持时间（ms） */
 #define TRACK_TURN_MS_MAX      600U   /* 单次旋转最长维持时间（ms） */
-#define TRACK_TURN_REST_MS     80U    /* 一次旋转结束后先停多久（ms），等测距刷新 */
+#define TRACK_TURN_REST_MS     150U   /* 一次旋转结束后先停多久（ms），等车体停稳+测距刷新 */
 #define TRACK_TASK_PERIOD_MS   20U    /* attackTask 循环周期（ms），与 osDelay(20) 一致 */
 
 /*

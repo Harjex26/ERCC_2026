@@ -3,7 +3,7 @@
 <title>Static Call Graph - [Automatic_Car\Automatic_Car.axf]</title></head>
 <body><HR>
 <H1>Static Call Graph for image Automatic_Car\Automatic_Car.axf</H1><HR>
-<BR><P>#&#060CALLGRAPH&#062# ARM Linker, 5060528: Last Updated: Fri Nov 20 20:51:22 2026
+<BR><P>#&#060CALLGRAPH&#062# ARM Linker, 5060528: Last Updated: Fri Nov 20 21:10:57 2026
 <BR><P>
 <H3>Maximum Stack Usage =        736 bytes + Unknown(Cycles, Untraceable Function Pointers)</H3><H3>
 Call chain for Maximum Stack Depth:</H3>
@@ -2122,7 +2122,7 @@ Global Symbols
 <LI><a href="#[ea]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;VL53L0X_set_vcsel_pulse_period
 </UL>
 
-<P><STRONG><a name="[4e]"></a>guideTask</STRONG> (Thumb, 300 bytes, Stack size 16 bytes, app_guide.o(i.guideTask))
+<P><STRONG><a name="[4e]"></a>guideTask</STRONG> (Thumb, 302 bytes, Stack size 16 bytes, app_guide.o(i.guideTask))
 <BR><BR>[Stack]<UL><LI>Max Depth = 736<LI>Call Chain = guideTask &rArr; bsp_tof200c_set_mode &rArr; VL53L0X_StaticInit &rArr; VL53L0X_perform_ref_spad_management &rArr; perform_ref_signal_measurement &rArr; VL53L0X_PerformSingleRangingMeasurement &rArr; VL53L0X_GetRangingMeasurementData &rArr; VL53L0X_get_pal_range_status &rArr; VL53L0X_GetLimitCheckValue &rArr; VL53L0X_RdWord &rArr; VL53L0X_read_word &rArr; VL53L0X_read_multi &rArr; HAL_I2C_Mem_Read &rArr; I2C_RequestMemoryRead &rArr; I2C_WaitOnMasterAddressFlagUntilTimeout
 </UL>
 <BR>[Calls]<UL><LI><a href="#[ad]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;osDelay
@@ -2636,7 +2636,7 @@ Local Symbols
 <P><STRONG><a name="[4b]"></a>prvTaskExitError</STRONG> (Thumb, 36 bytes, Stack size 0 bytes, port.o(i.prvTaskExitError))
 <BR>[Address Reference Count : 1]<UL><LI> port.o(i.pxPortInitialiseStack)
 </UL>
-<P><STRONG><a name="[12b]"></a>track_calc_bearing</STRONG> (Thumb, 170 bytes, Stack size 48 bytes, app_attack.o(i.track_calc_bearing))
+<P><STRONG><a name="[12b]"></a>track_calc_bearing</STRONG> (Thumb, 172 bytes, Stack size 48 bytes, app_attack.o(i.track_calc_bearing))
 <BR><BR>[Stack]<UL><LI>Max Depth = 132<LI>Call Chain = track_calc_bearing &rArr; sinf &rArr; __mathlib_rredf2 &rArr; __aeabi_fsub &rArr; __aeabi_fadd &rArr; _float_epilogue
 </UL>
 <BR>[Calls]<UL><LI><a href="#[5d]">&gt;&gt;</a>&nbsp;&nbsp;&nbsp;__aeabi_ui2f

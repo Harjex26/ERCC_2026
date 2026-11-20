@@ -6,7 +6,7 @@
 
 /* 有效测距范围（单位 mm）：只有测距结果落在这个区间内的才算"找到敌人" */
 #define TOF200C_ENEMY_MIN_DISTANCE_MM 35U
-#define TOF200C_ENEMY_MAX_DISTANCE_MM 500U
+#define TOF200C_ENEMY_MAX_DISTANCE_MM 550U
 
 /* 测距一阶低通滤波（指数滑动平均）：新值权重 = 1 / 2^TOF200C_LPF_SHIFT */
 #define TOF200C_LPF_SHIFT      1U    
