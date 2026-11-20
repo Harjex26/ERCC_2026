@@ -40,6 +40,18 @@
 #define TRACK_DEG_TO_RAD       (TRACK_PI_F / 180.0f)
 
 /*
+ * 旋转速度固定为 TRACK_TURN_SPEED，按方位角改的是“这一次旋转维持多久”：
+ *   方位角越大转得越久（TRACK_TURN_MS_PER_DEG 毫秒/度），
+ *   转满时间就停下 TRACK_TURN_REST_MS，让测距刷新后再决定下一段。
+ * 好处：小角度不会因为速度太低落进舵机死区，也不会一路转过头来回摆。
+ */
+#define TRACK_TURN_MS_PER_DEG  6U     /* 每 1 度方位角对应的旋转维持时间（ms） */
+#define TRACK_TURN_MS_MIN      40U    /* 单次旋转最短维持时间（ms） */
+#define TRACK_TURN_MS_MAX      600U   /* 单次旋转最长维持时间（ms） */
+#define TRACK_TURN_REST_MS     80U    /* 一次旋转结束后先停多久（ms），等测距刷新 */
+#define TRACK_TASK_PERIOD_MS   20U    /* attackTask 循环周期（ms），与 osDelay(20) 一致 */
+
+/*
  * 各路的安装方位角（单位：度），TOF1~TOF5 从左到右。
  * 单路测试模式（TOF200C_TEST_SENSOR = 1~5）下方位角没有意义，按 0 度（正前）算，
  * 免得一测到目标就按 -90 度原地左转。
@@ -147,6 +159,38 @@ static uint8_t track_calc_bearing(float *bearing_deg)
  *   没找到敌人 -> 没识别到过就直行找目标，识别过又丢失就原地旋转搜索
  * 方位角同时发布到 enemy_bearing_deg / enemy_bearing_valid，供串口打印
  */
+/* 剩余旋转维持时间（ms），>0 表示正在旋转 */
+static uint16_t track_turn_hold_ms_left = 0U;
+
+/* 一次旋转结束后的静止时间（ms），等测距刷新后再判断 */
+static uint16_t track_turn_rest_ms_left = 0U;
+
+/* 旋转方向：+1 右转（左轮正转、右轮反转），-1 左转，0 不转 */
+static int8_t track_turn_dir = 0;
+
+/*
+ * 按方位角绝对值算这一次旋转要维持多久：
+ *   |角度| 越大转得越久（|角度| * TRACK_TURN_MS_PER_DEG），
+ *   并夹在 TRACK_TURN_MS_MIN ~ TRACK_TURN_MS_MAX 之间。
+ * @param angle_deg 敌人方位角（带符号，-90~+90），只用到绝对值
+ * @retval 旋转维持时间（ms）
+ */
+static uint16_t track_turn_hold_time(float angle_deg)
+{
+  float abs_angle = fabsf(angle_deg);
+  float hold_ms = abs_angle * (float)TRACK_TURN_MS_PER_DEG;
+
+  if (hold_ms < (float)TRACK_TURN_MS_MIN)
+  {
+    hold_ms = (float)TRACK_TURN_MS_MIN;
+  }
+  if (hold_ms > (float)TRACK_TURN_MS_MAX)
+  {
+    hold_ms = (float)TRACK_TURN_MS_MAX;
+  }
+  return (uint16_t)hold_ms;
+}
+
 void enemy_track(void)
 {
   float bearing_deg;
@@ -165,6 +209,10 @@ void enemy_track(void)
   {
     enemy_bearing_valid = 0U;
     enemy_bearing_deg = 0;
+
+    track_turn_hold_ms_left = 0U;
+    track_turn_rest_ms_left = 0U;
+    track_turn_dir = 0;
 
     if (track_enemy_seen == 0U)
     {
@@ -193,20 +241,71 @@ void enemy_track(void)
   }
   enemy_bearing_valid = 1U;
 
-  if (bearing_deg > TRACK_STRAIGHT_BAND_DEG)
+  if ((bearing_deg <= TRACK_STRAIGHT_BAND_DEG) &&
+      (bearing_deg >= -TRACK_STRAIGHT_BAND_DEG))
+  {
+    /* 已经对准：清掉旋转状态，两轮同速直行 */
+    track_turn_hold_ms_left = 0U;
+    track_turn_rest_ms_left = 0U;
+    track_turn_dir = 0;
+    servo_speed_set((int8_t)TRACK_SPEED, (int8_t)TRACK_SPEED);
+    return;
+  }
+
+  if (track_turn_hold_ms_left > 0U)
+  {
+    /* 正在旋转：速度固定，按剩余的维持时间继续转 */
+    if (track_turn_hold_ms_left > TRACK_TASK_PERIOD_MS)
+    {
+      track_turn_hold_ms_left -= TRACK_TASK_PERIOD_MS;
+
+      if (track_turn_dir > 0)
+      {
+        servo_speed_set((int8_t)TRACK_TURN_SPEED, (int8_t)(-TRACK_TURN_SPEED));
+      }
+      else
+      {
+        servo_speed_set((int8_t)(-TRACK_TURN_SPEED), (int8_t)TRACK_TURN_SPEED);
+      }
+    }
+    else
+    {
+      /* 这一段转完了：先停住，等测距刷新 */
+      track_turn_hold_ms_left = 0U;
+      track_turn_rest_ms_left = TRACK_TURN_REST_MS;
+      servo_speed_set((int8_t)0, (int8_t)0);
+    }
+    return;
+  }
+
+  if (track_turn_rest_ms_left > 0U)
+  {
+    /* 两段旋转之间的静止时间：轮子先停，让测距拿到新值 */
+    if (track_turn_rest_ms_left > TRACK_TASK_PERIOD_MS)
+    {
+      track_turn_rest_ms_left -= TRACK_TASK_PERIOD_MS;
+    }
+    else
+    {
+      track_turn_rest_ms_left = 0U;
+    }
+    servo_speed_set((int8_t)0, (int8_t)0);
+    return;
+  }
+
+  /* 开始新的一段旋转：方位角越大维持越久，速度固定为 TRACK_TURN_SPEED */
+  track_turn_dir = (bearing_deg > 0.0f) ? (int8_t)1 : (int8_t)-1;
+  track_turn_hold_ms_left = track_turn_hold_time(bearing_deg);
+
+  if (track_turn_dir > 0)
   {
     /* 敌人在右侧：左轮正转、右轮反转，原地右转 */
     servo_speed_set((int8_t)TRACK_TURN_SPEED, (int8_t)(-TRACK_TURN_SPEED));
   }
-  else if (bearing_deg < -TRACK_STRAIGHT_BAND_DEG)
+  else
   {
     /* 敌人在左侧：右轮正转、左轮反转，原地左转 */
     servo_speed_set((int8_t)(-TRACK_TURN_SPEED), (int8_t)TRACK_TURN_SPEED);
-  }
-  else
-  {
-    /* 已经对准：两轮同速直行 */
-    servo_speed_set((int8_t)TRACK_SPEED, (int8_t)TRACK_SPEED);
   }
 }
 
