@@ -24,7 +24,7 @@ enum
 #define SERVO_PRE_DOWN_MS 300u
 
 /* K 键：连续升降。上位脉宽、上位保持时间、下位保持时间（ms），按需修改 */
-#define SERVO_K_UP_ANGLE_PULSE 2000u
+#define SERVO_K_UP_ANGLE_PULSE 2200u
 #define SERVO_K_UP_MS 200u
 #define SERVO_K_DOWN_MS 200u
 
