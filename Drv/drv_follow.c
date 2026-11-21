@@ -2,7 +2,9 @@
 
 uint8_t B1,B2,B3,B4,B5,B6,B7,B8,F1,F2;
 
-// 白:0  黑:1
+// 白:1  黑:0
+// 8P 黑-灭灯  白-亮灯  校准：长按至快闪，先黑短按，再白短按\
+// 1P 黑-灭灯  白-亮灯
 void follow(void){
 	if(HAL_GPIO_ReadPin(B1_GPIO_Port,B1_Pin) == GPIO_PIN_SET){
 		B1 = 1;

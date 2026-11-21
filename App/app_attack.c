@@ -52,6 +52,179 @@
 #define TRACK_TASK_PERIOD_MS   20U    /* attackTask 循环周期（ms），与 osDelay(20) 一致 */
 
 /*
+ * 测试开关：
+ *   1 = 只测灰度出界，不做测距寻敌（没压白时停车）
+ *   0 = 正常：测距寻敌追踪 + 灰度出界应急
+ */
+#define TRACK_TEST_BOUNDARY_ONLY  1
+
+/*
+ * ===== 出场应急处理（最高优先级）=====
+ * 车头前沿一组 B1~B8（从左到右 B8 B7 B6 B5 B4 B3 B2 B1，线阵），
+ * 车头另一侧一组 F1、F2（F1 在左、F2 在右，单路）。
+ * 全部按 白:1、黑:0 读；正常全黑，任何一路读到白就说明那一侧压出边界。
+ * 处理（优先级最高，转完/走完才交回锁敌 enemy_track）：
+ *   1) B1~B8 任一路读到白 → 原地快速旋转 BOUNDARY_SPIN_MS；
+ *   2) 只有 F1/F2 读到白 → 原地快速旋转 BOUNDARY_FRONT_SPIN_MS（更短），
+ *      转完再两轮全速直走 BOUNDARY_FRONT_FORWARD_MS。
+ * 方向按"哪一侧压白"决定：压左侧就向右转，压右侧就向左转；
+ * 分不出左右（8 路全白等）时默认向右转。前后两组不会同时识别到白色。
+ */
+#define BOUNDARY_SPIN_SPEED        100   /* 原地快速旋转速度（-100~100） */
+#define BOUNDARY_SPIN_MS           250U  /* B1~B8 触发时原地旋转多久（ms） */
+#define BOUNDARY_FRONT_SPIN_MS     80U   /* F1/F2 触发时原地旋转多久（ms），比线阵短 */
+#define BOUNDARY_FORWARD_SPEED     100   /* 转完直走速度（-100~100） */
+#define BOUNDARY_FRONT_FORWARD_MS  150U  /* F1/F2 触发转完后直走多久（ms） */
+
+/* 清空追踪里未完成的旋转状态（定义在文件后面，出场应急接管轮子时调用） */
+static void track_turn_state_reset(void);
+
+/* 每路 B 灰度相对车体中心的横向权重：正=右侧，负=左侧（B1 最右，B8 最左） */
+static const int8_t boundary_white_weight[8] = {
+  4, 3, 2, 1, -1, -2, -3, -4
+};
+
+/* 单路灰度 F1（左）、F2（右）的横向权重 */
+#define BOUNDARY_F1_WEIGHT      (-5)
+#define BOUNDARY_F2_WEIGHT      (5)
+
+/* 剩余原地旋转时间（ms）；>0 表示正在快速旋转 */
+static uint16_t boundary_spin_ms_left = 0U;
+
+/* 剩余直走时间（ms）；>0 表示正在全速直走 */
+static uint16_t boundary_forward_ms_left = 0U;
+
+/* 本次应急锁存的旋转方向：-1 往左转，+1 往右转 */
+static int8_t boundary_spin_dir = 1;
+
+/*
+ * 把 B1~B8 当前电平读成位图：bit0=B1（最右）… bit7=B8（最左）。
+ */
+static uint8_t boundary_level_mask(void)
+{
+  uint8_t mask = 0U;
+
+  if (B1 != 0U) { mask |= 0x01U; }
+  if (B2 != 0U) { mask |= 0x02U; }
+  if (B3 != 0U) { mask |= 0x04U; }
+  if (B4 != 0U) { mask |= 0x08U; }
+  if (B5 != 0U) { mask |= 0x10U; }
+  if (B6 != 0U) { mask |= 0x20U; }
+  if (B7 != 0U) { mask |= 0x40U; }
+  if (B8 != 0U) { mask |= 0x80U; }
+
+  return mask;
+}
+
+/*
+ * 出场应急：任何一路灰度读到白 → 原地快速旋转（F1/F2 再加一小段直走），然后回去锁敌。
+ * @retval 1：正在应急，调用方本周期不要做锁敌；0：没有压线，正常锁敌
+ */
+static uint8_t boundary_escape(void)
+{
+  uint8_t level_mask;
+  uint8_t sensor_index;
+  int16_t score;
+  int8_t spin_speed;
+
+  /* 旋转 + 直走都做完了才允许触发新的一次应急 */
+  if ((boundary_spin_ms_left == 0U) && (boundary_forward_ms_left == 0U))
+  {
+    level_mask = boundary_level_mask();
+
+    if ((level_mask == 0U) && (F1 == 0U) && (F2 == 0U))
+    {
+      return 0U;
+    }
+
+    /* 用加权和判断压白偏在哪一侧：正=右侧，负=左侧 */
+    score = 0;
+    for (sensor_index = 0U; sensor_index < 8U; sensor_index++)
+    {
+      if ((level_mask & (uint8_t)(1U << sensor_index)) != 0U)
+      {
+        score += (int16_t)boundary_white_weight[sensor_index];
+      }
+    }
+
+    if (F1 != 0U)
+    {
+      score += (int16_t)BOUNDARY_F1_WEIGHT;
+    }
+
+    if (F2 != 0U)
+    {
+      score += (int16_t)BOUNDARY_F2_WEIGHT;
+    }
+
+    if (score > 0)
+    {
+      boundary_spin_dir = -1;   /* 右侧压白：往左转 */
+    }
+    else
+    {
+      boundary_spin_dir = 1;    /* 左侧压白 / 分不出左右：往右转 */
+    }
+
+    if (level_mask == 0U)
+    {
+      /* 只有 F1/F2 读到白：单路灰度、轻度出界，转短一点再直走一小段 */
+      boundary_spin_ms_left = BOUNDARY_FRONT_SPIN_MS;
+      boundary_forward_ms_left = BOUNDARY_FRONT_FORWARD_MS;
+    }
+    else
+    {
+      boundary_spin_ms_left = BOUNDARY_SPIN_MS;
+      boundary_forward_ms_left = 0U;
+    }
+
+    track_turn_state_reset();
+  }
+
+  spin_speed = (int8_t)BOUNDARY_SPIN_SPEED;
+
+  if (boundary_spin_ms_left > 0U)
+  {
+    /* 第一步：原地快速旋转，左右轮一正一反 */
+    if (boundary_spin_dir < 0)
+    {
+      /* 往左转：左轮后退、右轮前进 */
+      servo_speed_set((int8_t)(-spin_speed), spin_speed);
+    }
+    else
+    {
+      /* 往右转：左轮前进、右轮后退 */
+      servo_speed_set(spin_speed, (int8_t)(-spin_speed));
+    }
+
+    if (boundary_spin_ms_left > TRACK_TASK_PERIOD_MS)
+    {
+      boundary_spin_ms_left -= TRACK_TASK_PERIOD_MS;
+    }
+    else
+    {
+      boundary_spin_ms_left = 0U;
+    }
+
+    return 1U;
+  }
+
+  /* 第二步：两轮同速全速直走一小段（只有 F1/F2 触发时才会走到这里） */
+  servo_speed_set((int8_t)BOUNDARY_FORWARD_SPEED, (int8_t)BOUNDARY_FORWARD_SPEED);
+
+  if (boundary_forward_ms_left > TRACK_TASK_PERIOD_MS)
+  {
+    boundary_forward_ms_left -= TRACK_TASK_PERIOD_MS;
+  }
+  else
+  {
+    boundary_forward_ms_left = 0U;
+  }
+
+  return 1U;
+}
+
+/*
  * 各路的安装方位角（单位：度），TOF1~TOF5 从左到右。
  * 单路测试模式（TOF200C_TEST_SENSOR = 1~5）下方位角没有意义，按 0 度（正前）算，
  * 免得一测到目标就按 -90 度原地左转。
@@ -167,6 +340,14 @@ static uint16_t track_turn_rest_ms_left = 0U;
 
 /* 旋转方向：+1 右转（左轮正转、右轮反转），-1 左转，0 不转 */
 static int8_t track_turn_dir = 0;
+
+/* 清空追踪里未完成的旋转状态（出场应急接管轮子时调用） */
+static void track_turn_state_reset(void)
+{
+  track_turn_hold_ms_left = 0U;
+  track_turn_rest_ms_left = 0U;
+  track_turn_dir = 0;
+}
 
 /*
  * 按方位角绝对值算这一次旋转要维持多久：
@@ -318,11 +499,20 @@ void attackTask(void const * argument)
 
   for(;;)
   {
-    /* 读取 8 路灰度（后续循迹 / 防出场用） */
+    /* 读取 8 路灰度：白=1、黑=0，正常全 0 */
     follow();
 
-    /* 5 路测距拟合敌人方位并驱动轮子追踪 */
-    enemy_track();
+    /* 出场应急优先级最高：压白时先转回界内并全速前冲，不做追踪 */
+    if (boundary_escape() == 0U)
+    {
+#if (TRACK_TEST_BOUNDARY_ONLY == 0)
+      /* 5 路测距拟合敌人方位并驱动轮子追踪 */
+      enemy_track();
+#else
+      /* 测试模式：没有压白就停车，只看灰度出界时的修正动作 */
+      servo_speed_set((int8_t)0, (int8_t)0);
+#endif
+    }
 
     osDelay(20U);
   }
