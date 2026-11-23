@@ -19,9 +19,9 @@ enum
 #define SERVO_LIFT_UP_ANGLE_PULSE 2500   /* 抬起位置 */
 
 /* F 键：抬起到位后保持多久自动放下（ms），按需修改 */
-#define SERVO_LIFT_HOLD_MS 300u
+#define SERVO_LIFT_HOLD_MS 270u
 /* F 键：按下时已是抬起状态，先放下并等舵机走到位的时间（ms） */
-#define SERVO_PRE_DOWN_MS 300u
+#define SERVO_PRE_DOWN_MS 270u
 
 /* K 键：连续升降。上位脉宽、上位保持时间、下位保持时间（ms），按需修改 */
 #define SERVO_K_UP_ANGLE_PULSE 2200u
