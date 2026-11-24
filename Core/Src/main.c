@@ -41,11 +41,19 @@
  * 前进/后退 200ms，左转/右转 50ms */
 #define WHEEL_TIMEOUT_FB_MS    200u
 #define WHEEL_TIMEOUT_LR_MS    100u
+/* F 键：铲之前先前进 / 铲之后继续前进的时长（毫秒），L/R 序列共用 */
+#define F_PRE_DRIVE_MS         200u
+#define F_POST_DRIVE_MS        200u
 /* L/R 键：先定长转向的时长（毫秒），与 A/D 的 WHEEL_TIMEOUT_LR_MS 相互独立 */
 #define TURN_SEQ_MS            250u
-/* L/R 序列相位 */
-#define TURN_SEQ_IDLE          0u
-#define TURN_SEQ_TURNING       1u
+/* 自动序列相位：F 键 = 铲抬起时先放下 -> 前进 -> 停车铲一次 -> 前进；
+ * L/R = 定长转向 -> 上述前进/铲流程 */
+#define AUTO_SEQ_IDLE          0u
+#define AUTO_SEQ_TURNING       1u
+#define AUTO_SEQ_FORWARD_A     2u
+#define AUTO_SEQ_SCOOP         3u
+#define AUTO_SEQ_FORWARD_B     4u
+#define AUTO_SEQ_PRE_DOWN      5u
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -83,6 +91,17 @@ static uint8_t wheel_cmd_to_state(uint8_t ch)
   default:  return WHEEL_CMD_NONE;
   }
 }
+
+/* 自动序列（F / L/R）进行中收到 O / E / K：立即停车并中止序列 */
+static void auto_seq_abort(uint8_t *phase, uint8_t *state)
+{
+  if (*phase != AUTO_SEQ_IDLE)
+  {
+    wheel(WHEEL_STOP);
+    *state = WHEEL_STOP;
+    *phase = AUTO_SEQ_IDLE;
+  }
+}
 /* USER CODE END 0 */
 
 /**
@@ -97,10 +116,10 @@ int main(void)
   uint8_t  wheelState    = WHEEL_STOP;
   uint8_t  wheelCmd      = 0;
   uint32_t wheelCmdTick  = 0;
-  /* L/R 键的"定长转向 -> 升降动作"序列 */
-  uint8_t  turnSeqPhase  = TURN_SEQ_IDLE;
-  uint8_t  turnSeqState  = WHEEL_STOP;
-  uint32_t turnSeqTick   = 0;
+  /* 自动序列：L/R 定长转向 -> 前进，以及 F 键的前进 + 铲一次 */
+  uint8_t  autoSeqPhase  = AUTO_SEQ_IDLE;
+  uint32_t autoSeqTick   = 0;
+  uint8_t  turnDir       = WHEEL_STOP;   /* L/R 序列的转向方向 */
   /* USER CODE END 1 */
 
   /* MCU Configuration--------------------------------------------------------*/
@@ -137,13 +156,25 @@ int main(void)
   while (1)
   {
     /* 轮子：W 前进 / S 后退 / A 左转 / D 右转 / O 停止；
-     * 升降舵机：E 抬起/放下切换一次；F 抬起 -> 保持一段时间 -> 自动放下；
-     * K：连续升降开/关；
-     * L / R：先按 TURN_SEQ_MS 定长左/右转，转完再执行和 F 一样的升降动作；
+     * 铲：E 抬起/放下切换一次；K 连续升降开/关；
+     * F：铲抬起时先放下；前进 F_PRE_DRIVE_MS -> 停车铲抬起/放下一次 -> 再前进 F_POST_DRIVE_MS；
+     * L / R：先按 TURN_SEQ_MS 定长左/右转，转完再执行和 F 相同的流程；
+     * 自动序列进行中忽略 W/S/A/D/F/L/R，按 O 立即停车中止，按 E/K 先停车再把铲交给手动；
      * 其它字符一律丢弃。 */
     while ((bluetoothData = bluetooth_rx()) != 0u)
     {
-      /* E / F / K 只动升降舵机，不改变轮子状态，也不刷新轮子的超时计时 */
+      /* 自动序列进行中按 O：停车中止；按 E / K：先停车中止，再由下面的分支手动控制铲 */
+      if (autoSeqPhase != AUTO_SEQ_IDLE &&
+          (bluetoothData == 'O' || bluetoothData == 'E' || bluetoothData == 'K'))
+      {
+        auto_seq_abort(&autoSeqPhase, &wheelState);
+        if (bluetoothData == 'O')
+        {
+          continue;
+        }
+      }
+
+      /* E / F / K 只动铲/舵机，不刷新轮子的超时计时 */
       if (bluetoothData == 'E')
       {
         servo_toggle();
@@ -151,7 +182,23 @@ int main(void)
       }
       if (bluetoothData == 'F')
       {
-        servo_lift_cycle_start();
+        if (autoSeqPhase == AUTO_SEQ_IDLE)   /* 序列进行中重复按忽略 */
+        {
+          autoSeqTick  = HAL_GetTick();
+          wheelCmdTick = autoSeqTick;
+          if (servo_lift_is_up())
+          {
+            /* 铲是抬起的：先放下并等它到位，再走第一段前进 */
+            servo_lift_down();
+            autoSeqPhase = AUTO_SEQ_PRE_DOWN;
+          }
+          else
+          {
+            wheelState   = WHEEL_FORWARD;
+            wheel(wheelState);
+            autoSeqPhase = AUTO_SEQ_FORWARD_A;
+          }
+        }
         continue;
       }
       if (bluetoothData == 'K')
@@ -160,23 +207,23 @@ int main(void)
         continue;
       }
 
-      /* L / R：先定长转向，转完再执行 F 键的升降动作 */
+      /* L / R：先定长转向，转完再前进并铲一次（和 F 相同） */
       if (bluetoothData == 'L' || bluetoothData == 'R')
       {
-        if (turnSeqPhase == TURN_SEQ_IDLE)   /* 序列进行中重复按忽略 */
+        if (autoSeqPhase == AUTO_SEQ_IDLE)   /* 序列进行中重复按忽略 */
         {
-          turnSeqState = (bluetoothData == 'L') ? WHEEL_LEFT : WHEEL_RIGHT;
-          wheel(turnSeqState);
-          wheelState   = turnSeqState;
-          turnSeqTick  = HAL_GetTick();
-          wheelCmdTick = turnSeqTick;
-          turnSeqPhase = TURN_SEQ_TURNING;
+          turnDir      = (bluetoothData == 'L') ? WHEEL_LEFT : WHEEL_RIGHT;
+          wheelState   = turnDir;
+          wheel(turnDir);
+          wheelCmdTick = HAL_GetTick();
+          autoSeqTick  = wheelCmdTick;
+          autoSeqPhase = AUTO_SEQ_TURNING;
         }
         continue;
       }
 
-      /* 定长转向进行中：忽略 W/S/A/D/O，避免和转向序列抢轮子 */
-      if (turnSeqPhase != TURN_SEQ_IDLE)
+      /* 自动序列进行中：忽略 W/S/A/D，避免和序列抢轮子 */
+      if (autoSeqPhase != AUTO_SEQ_IDLE)
       {
         continue;
       }
@@ -193,14 +240,53 @@ int main(void)
       }
     }
 
-    /* L/R 键：定长转向结束后停车，并执行与 F 键相同的升降动作 */
-    if (turnSeqPhase == TURN_SEQ_TURNING &&
-        (HAL_GetTick() - turnSeqTick) >= TURN_SEQ_MS)
+    /* 自动序列：先走一段 -> 停车铲一次 -> 再走一段。
+     * 铲的"抬起 -> 保持 -> 放下"由 servo_poll() 自己走完，这里只等它结束 */
     {
-      wheel(WHEEL_STOP);
-      wheelState   = WHEEL_STOP;
-      turnSeqPhase = TURN_SEQ_IDLE;
-      servo_lift_cycle_start();
+      const uint32_t now = HAL_GetTick();
+
+      if (autoSeqPhase == AUTO_SEQ_PRE_DOWN &&
+          (now - autoSeqTick) >= SERVO_PRE_DOWN_MS)
+      {
+        /* 铲已放下：开始第一段前进 */
+        wheelState   = WHEEL_FORWARD;
+        wheel(wheelState);
+        autoSeqTick  = now;
+        autoSeqPhase = AUTO_SEQ_FORWARD_A;
+      }
+      else if (autoSeqPhase == AUTO_SEQ_TURNING && (now - autoSeqTick) >= TURN_SEQ_MS)
+      {
+        /* L/R 转向结束：进入和 F 相同的第一段前进 */
+        wheelState   = WHEEL_FORWARD;
+        wheel(wheelState);
+        autoSeqTick  = now;
+        autoSeqPhase = AUTO_SEQ_FORWARD_A;
+      }
+      else if (autoSeqPhase == AUTO_SEQ_FORWARD_A &&
+               (now - autoSeqTick) >= F_PRE_DRIVE_MS)
+      {
+        /* 第一段走完：停车，开始铲 */
+        wheel(WHEEL_STOP);
+        wheelState   = WHEEL_STOP;
+        servo_lift_cycle_start();
+        autoSeqTick  = now;
+        autoSeqPhase = AUTO_SEQ_SCOOP;
+      }
+      else if (autoSeqPhase == AUTO_SEQ_SCOOP && !servo_lift_cycle_busy())
+      {
+        /* 铲放下到位：再走第二段 */
+        wheelState   = WHEEL_FORWARD;
+        wheel(wheelState);
+        autoSeqTick  = now;
+        autoSeqPhase = AUTO_SEQ_FORWARD_B;
+      }
+      else if (autoSeqPhase == AUTO_SEQ_FORWARD_B &&
+               (now - autoSeqTick) >= F_POST_DRIVE_MS)
+      {
+        wheel(WHEEL_STOP);
+        wheelState   = WHEEL_STOP;
+        autoSeqPhase = AUTO_SEQ_IDLE;
+      }
     }
 
     /* 推进 F / K 键的定时流程 */
@@ -208,7 +294,7 @@ int main(void)
 
     /* 超过对应时间没收到新的有效命令，自动回停止（引脚常低）：
      * 前进/后退 200ms，左转/右转 50ms */
-    if (turnSeqPhase == TURN_SEQ_IDLE && wheelState != WHEEL_STOP)
+    if (autoSeqPhase == AUTO_SEQ_IDLE && wheelState != WHEEL_STOP)
     {
       const uint32_t timeout = (wheelState == WHEEL_FORWARD ||
                                 wheelState == WHEEL_BACKWARD)

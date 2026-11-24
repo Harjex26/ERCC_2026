@@ -15,7 +15,7 @@ static uint8_t  s_state = SERVO_LIFT_DOWN;    /* 当前语义位置：下位 / �
 static uint8_t  s_phase = SERVO_PHASE_IDLE;
 static uint32_t s_phase_tick = 0u;            /* 进入当前相位的时刻 */
 
-/* 写 CCR1，并记录语义位置（K 键的 2150 也算"上位"） */
+/* 写 CCR1，并记录语义位置（K 键的上位也算"上位"） */
 static void servo_write_pulse(uint16_t pulse, uint8_t state)
 {
     htim1.Instance->CCR1 = pulse;
@@ -44,7 +44,7 @@ void servo_toggle(void)
     servo_write((s_state == SERVO_LIFT_UP) ? SERVO_LIFT_DOWN : SERVO_LIFT_UP);
 }
 
-/* F 键：抬起 -> 保持 -> 自动放下；按下时已抬起则先放下再走一遍 */
+/* F 键 / L-R 序列：抬起 -> 保持 -> 自动放下；已抬起则先放下再走一遍 */
 void servo_lift_cycle_start(void)
 {
     if (s_state == SERVO_LIFT_UP)
@@ -58,6 +58,25 @@ void servo_lift_cycle_start(void)
         s_phase = SERVO_PHASE_HOLD_UP;
     }
     s_phase_tick = HAL_GetTick();
+}
+
+/* 铲的一次升降是否还没走完 */
+uint8_t servo_lift_cycle_busy(void)
+{
+    return (s_phase == SERVO_PHASE_PRE_DOWN || s_phase == SERVO_PHASE_HOLD_UP) ? 1u : 0u;
+}
+
+/* 铲当前是否停在抬起位置 */
+uint8_t servo_lift_is_up(void)
+{
+    return (s_state == SERVO_LIFT_UP) ? 1u : 0u;
+}
+
+/* 直接命令铲放下，并结束一切自动流程 */
+void servo_lift_down(void)
+{
+    servo_write(SERVO_LIFT_DOWN);
+    s_phase = SERVO_PHASE_IDLE;
 }
 
 /* K 键：连续升降开 / 关；开启期间收到其它舵机指令（E/F/L/R）会由它们把相位改掉，
