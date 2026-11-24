@@ -15,8 +15,8 @@ enum
 };
 
 /* 舵机脉宽，单位 TIM1 计数（预分频后 1 计数 = 1us，周期 20ms） */
-#define SERVO_INIT_ANGLE_PULSE 1800      /* 放下位置 */
-#define SERVO_LIFT_UP_ANGLE_PULSE 2500   /* 抬起位置 */
+#define SERVO_INIT_ANGLE_PULSE 1510      /* 放下位置 */
+#define SERVO_LIFT_UP_ANGLE_PULSE 2300   /* 抬起位置 */
 
 /* F 键：抬起到位后保持多久自动放下（ms），按需修改 */
 #define SERVO_LIFT_HOLD_MS 270u
@@ -24,7 +24,7 @@ enum
 #define SERVO_PRE_DOWN_MS 270u
 
 /* K 键：连续升降。上位脉宽、上位保持时间、下位保持时间（ms），按需修改 */
-#define SERVO_K_UP_ANGLE_PULSE 2200u
+#define SERVO_K_UP_ANGLE_PULSE 1800u
 #define SERVO_K_UP_MS 200u
 #define SERVO_K_DOWN_MS 200u
 
