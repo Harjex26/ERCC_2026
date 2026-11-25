@@ -17,18 +17,25 @@ enum
 /* 铲用的是连续旋转速度舵机：脉宽 500~2500（TIM1 计数，1 计数 = 1us），
  * 1500 = 速度为零，>1500 抬起，<1500 放下。
  * 舵机没有位置反馈，铲的位置全靠"朝某个方向转了多少时间"决定，
- * 所以 SERVO_TRAVEL_MS 必须实测校准：从放下位置转满行程到抬起位置所需的时间。 */
+ * 所以抬起、放下两个方向的满行程时间必须分别实测校准。 */
 #define SERVO_STOP_PULSE        1500u   /* 速度为零 */
 #define SERVO_UP_SPEED_PULSE    2500u   /* 抬起方向速度，可用 1600~2500 之间的值降速 */
 #define SERVO_DOWN_SPEED_PULSE  500u    /* 放下方向速度，可用 1400~500 之间的值降速 */
-#define SERVO_TRAVEL_MS         120u    /* 满行程转动时间（ms），抬/放共用，必须实测校准 */
+#define SERVO_UP_TRAVEL_MS      120u    /* 从最低转到最高所需时间（ms），实测校准 */
+#define SERVO_DOWN_TRAVEL_MS    125u    /* 从最高转回最低所需时间（ms），实测校准；
+                                         * 放铲角度偏大就调小，偏小就调大 */
+
+/* K 键：连续升降时每次抬起 / 放下的转动时长（ms），默认取满行程时间的一半，
+ * 即 K 只在行程的一半范围内来回；超过剩余行程会自动截断 */
+#define SERVO_K_UP_TRAVEL_MS    60u
+#define SERVO_K_DOWN_TRAVEL_MS  62u
 
 /* F 键：铲抬到顶后保持多久自动放下（ms），按需修改 */
 #define SERVO_LIFT_HOLD_MS 270u
 
 /* K 键：连续升降，抬到顶 / 放到底后各停留多久（ms），按需修改 */
-#define SERVO_K_UP_MS 200u
-#define SERVO_K_DOWN_MS 200u
+#define SERVO_K_UP_MS 100u
+#define SERVO_K_DOWN_MS 100u
 
 void servo_init(void);
 /* E 键：抬起 / 放下切换一次，并取消 F/K 键还没走完的自动流程 */

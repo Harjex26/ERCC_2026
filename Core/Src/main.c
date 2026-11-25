@@ -159,6 +159,7 @@ int main(void)
      * 铲：E 抬起/放下切换一次；K 连续升降开/关；
      * F：铲抬起时先放下；前进 F_PRE_DRIVE_MS -> 停车铲抬起/放下一次 -> 再前进 F_POST_DRIVE_MS；
      * L / R：先按 TURN_SEQ_MS 定长左/右转，转完再执行和 F 相同的流程；
+     * 铲的动作不可打断：动作进行中按下的 E / F / K 先排队，等这段转动停住再执行；
      * 自动序列进行中忽略 W/S/A/D/F/L/R，按 O 立即停车中止，按 E/K 先停车再把铲交给手动；
      * 其它字符一律丢弃。 */
     while ((bluetoothData = bluetooth_rx()) != 0u)
@@ -245,10 +246,9 @@ int main(void)
     {
       const uint32_t now = HAL_GetTick();
 
-      if (autoSeqPhase == AUTO_SEQ_PRE_DOWN &&
-          (now - autoSeqTick) >= SERVO_TRAVEL_MS)
+      if (autoSeqPhase == AUTO_SEQ_PRE_DOWN && !servo_lift_is_up())
       {
-        /* 铲已放下：开始第一段前进 */
+        /* 铲真的落到底了（转动过程也算在内）：开始第一段前进 */
         wheelState   = WHEEL_FORWARD;
         wheel(wheelState);
         autoSeqTick  = now;
