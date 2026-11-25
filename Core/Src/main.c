@@ -246,7 +246,7 @@ int main(void)
       const uint32_t now = HAL_GetTick();
 
       if (autoSeqPhase == AUTO_SEQ_PRE_DOWN &&
-          (now - autoSeqTick) >= SERVO_PRE_DOWN_MS)
+          (now - autoSeqTick) >= SERVO_TRAVEL_MS)
       {
         /* 铲已放下：开始第一段前进 */
         wheelState   = WHEEL_FORWARD;
