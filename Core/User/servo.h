@@ -31,11 +31,11 @@ enum
 #define SERVO_K_DOWN_TRAVEL_MS  62u
 
 /* F 键：铲抬到顶后保持多久自动放下（ms），按需修改 */
-#define SERVO_LIFT_HOLD_MS 270u
+#define SERVO_LIFT_HOLD_MS 130u
 
 /* K 键：连续升降，抬到顶 / 放到底后各停留多久（ms），按需修改 */
-#define SERVO_K_UP_MS 100u
-#define SERVO_K_DOWN_MS 100u
+#define SERVO_K_UP_MS 70u
+#define SERVO_K_DOWN_MS 70u
 
 void servo_init(void);
 /* E 键：抬起 / 放下切换一次，并取消 F/K 键还没走完的自动流程 */

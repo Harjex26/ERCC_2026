@@ -38,6 +38,8 @@ static uint32_t s_tick = 0;
 static int16_t  s_dur = 0;
 /* 本段转动方向对应的满行程时间，用来把转动时长折算成位置 */
 static uint16_t s_full_ms = SERVO_UP_TRAVEL_MS;
+/* 本段是否一直转到行程尽头：1 = 到 0（底部），2 = 到 SERVO_POS_FULL（顶部），0 = 不限 */
+static uint8_t  s_end_snap = 0;
 static uint8_t  s_phase = SERVO_PHASE_IDLE;
 static uint8_t  s_pending = SERVO_CMD_NONE;
 
@@ -111,6 +113,16 @@ static void servo_drive_for(uint8_t dir, uint16_t ms)
     {
         want = max_ms;
     }
+    /* 这段要一路转到底 / 到顶时，结束时把估算位置吸附到端点，
+     * 否则“还差不到 1ms 的剩余行程”会被取整成 0ms，位置残值永远清不掉 */
+    if (want >= max_ms)
+    {
+        s_end_snap = (dir == 1u) ? 2u : 1u;
+    }
+    else
+    {
+        s_end_snap = 0u;
+    }
     s_pos     = p;
     s_from    = p;
     s_tick    = HAL_GetTick();
@@ -138,6 +150,15 @@ static uint8_t servo_move_done(uint32_t now)
     if ((int32_t)(now - s_tick) >= (int32_t)s_dur)
     {
         s_pos = servo_pos_now();   /* 把本段转动的实际位移结算进位置 */
+        if (s_end_snap == 1u)
+        {
+            s_pos = 0;
+        }
+        else if (s_end_snap == 2u)
+        {
+            s_pos = (int16_t)SERVO_POS_FULL;
+        }
+        s_end_snap = 0u;
         servo_stop();
         return 1u;
     }

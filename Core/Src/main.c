@@ -38,15 +38,15 @@
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
 /* 超过对应时间（毫秒）没收到有效方向命令，轮子自动回到停止：
- * 前进/后退 200ms，左转/右转 50ms */
+ * 前进/后退 200ms，左转/右转 100ms */
 #define WHEEL_TIMEOUT_FB_MS    200u
 #define WHEEL_TIMEOUT_LR_MS    100u
-/* F 键：铲之前先前进 / 铲之后继续前进的时长（毫秒），L/R 序列共用 */
+/* F 键：先前进 F_PRE_DRIVE_MS 后开始铲（铲期间不停车），铲完再继续前进 F_POST_DRIVE_MS；L/R 序列共用 */
 #define F_PRE_DRIVE_MS         200u
 #define F_POST_DRIVE_MS        200u
 /* L/R 键：先定长转向的时长（毫秒），与 A/D 的 WHEEL_TIMEOUT_LR_MS 相互独立 */
 #define TURN_SEQ_MS            250u
-/* 自动序列相位：F 键 = 铲抬起时先放下 -> 前进 -> 停车铲一次 -> 前进；
+/* 自动序列相位：F 键 = 铲抬起时先放下 -> 前进 -> 边走边铲一次 -> 前进；
  * L/R = 定长转向 -> 上述前进/铲流程 */
 #define AUTO_SEQ_IDLE          0u
 #define AUTO_SEQ_TURNING       1u
@@ -157,7 +157,7 @@ int main(void)
   {
     /* 轮子：W 前进 / S 后退 / A 左转 / D 右转 / O 停止；
      * 铲：E 抬起/放下切换一次；K 连续升降开/关；
-     * F：铲抬起时先放下；前进 F_PRE_DRIVE_MS -> 停车铲抬起/放下一次 -> 再前进 F_POST_DRIVE_MS；
+     * F：铲抬起时先放下；一直前进，走 F_PRE_DRIVE_MS 后边走边铲（抬起/保持/放下），铲完再走 F_POST_DRIVE_MS；
      * L / R：先按 TURN_SEQ_MS 定长左/右转，转完再执行和 F 相同的流程；
      * 铲的动作不可打断：动作进行中按下的 E / F / K 先排队，等这段转动停住再执行；
      * 自动序列进行中忽略 W/S/A/D/F/L/R，按 O 立即停车中止，按 E/K 先停车再把铲交给手动；
@@ -241,7 +241,7 @@ int main(void)
       }
     }
 
-    /* 自动序列：先走一段 -> 停车铲一次 -> 再走一段。
+    /* 自动序列：先走一段 -> 边走边铲一次 -> 再走一段。
      * 铲的"抬起 -> 保持 -> 放下"由 servo_poll() 自己走完，这里只等它结束 */
     {
       const uint32_t now = HAL_GetTick();
@@ -265,18 +265,14 @@ int main(void)
       else if (autoSeqPhase == AUTO_SEQ_FORWARD_A &&
                (now - autoSeqTick) >= F_PRE_DRIVE_MS)
       {
-        /* 第一段走完：停车，开始铲 */
-        wheel(WHEEL_STOP);
-        wheelState   = WHEEL_STOP;
+        /* 第一段走完：不停车，边走边开始铲 */
         servo_lift_cycle_start();
         autoSeqTick  = now;
         autoSeqPhase = AUTO_SEQ_SCOOP;
       }
       else if (autoSeqPhase == AUTO_SEQ_SCOOP && !servo_lift_cycle_busy())
       {
-        /* 铲放下到位：再走第二段 */
-        wheelState   = WHEEL_FORWARD;
-        wheel(wheelState);
+        /* 铲放下到位：保持前进，再走第二段 */
         autoSeqTick  = now;
         autoSeqPhase = AUTO_SEQ_FORWARD_B;
       }
@@ -293,7 +289,7 @@ int main(void)
     servo_poll();
 
     /* 超过对应时间没收到新的有效命令，自动回停止（引脚常低）：
-     * 前进/后退 200ms，左转/右转 50ms */
+     * 前进/后退 200ms，左转/右转 100ms */
     if (autoSeqPhase == AUTO_SEQ_IDLE && wheelState != WHEEL_STOP)
     {
       const uint32_t timeout = (wheelState == WHEEL_FORWARD ||
