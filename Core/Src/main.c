@@ -6,7 +6,7 @@
   ******************************************************************************
   * @attention
   *
-  * Copyright (c) 2025 STMicroelectronics.
+  * Copyright (c) 2026 STMicroelectronics.
   * All rights reserved.
   *
   * This software is licensed under terms that can be found in the LICENSE file
@@ -27,7 +27,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-#include "../../Drv/drv_servo.h"
+#include "drv_servo.h"   /* 左右轮舵机（TIM2 软件 PWM）初始化与中断节拍 */
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -37,7 +37,7 @@
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-
+#define BEEP_SELFTEST  0   /* 上电 BEEP 响 3 声自检，验证蜂鸣器硬件通路；验证完改 0 */
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -96,26 +96,24 @@ int main(void)
   MX_USART3_UART_Init();
   MX_I2C2_Init();
   MX_TIM2_Init();
+  MX_TIM8_Init();
   /* USER CODE BEGIN 2 */
-//     
-//    HAL_NVIC_SetPriority(EXTI0_IRQn, 0, 0);
-//    HAL_NVIC_EnableIRQ(EXTI0_IRQn);
-
-//    HAL_NVIC_SetPriority(EXTI1_IRQn, 0, 0);
-//    HAL_NVIC_EnableIRQ(EXTI1_IRQn);
-
-//    HAL_NVIC_SetPriority(EXTI2_IRQn, 0, 0);
-//    HAL_NVIC_EnableIRQ(EXTI2_IRQn);
-
-//    HAL_NVIC_SetPriority(EXTI9_5_IRQn, 0, 0);
-//    HAL_NVIC_EnableIRQ(EXTI9_5_IRQn);
-
-//    HAL_NVIC_SetPriority(EXTI15_10_IRQn, 0, 0);
-//    HAL_NVIC_EnableIRQ(EXTI15_10_IRQn);
- 
-     
-    servo_init();
-
+#if BEEP_SELFTEST
+  /* 临时自检：调度器启动前让 BEEP(PB1) 响 3 声（100ms 响 / 100ms 停），
+   * 用来区分"蜂鸣器硬件/接线问题"和"软件逻辑问题"。 */
+  {
+    uint8_t beep_i;
+    for (beep_i = 0U; beep_i < 3U; beep_i++)
+    {
+      HAL_GPIO_WritePin(BEEP_GPIO_Port, BEEP_Pin, GPIO_PIN_SET);
+      HAL_Delay(100U);
+      HAL_GPIO_WritePin(BEEP_GPIO_Port, BEEP_Pin, GPIO_PIN_RESET);
+      HAL_Delay(100U);
+    }
+  }
+#endif
+  /* 初始化左右轮连续旋转舵机：拉低两路信号 + 启动 TIM2 10us 更新中断（软件 PWM） */
+  servo_init();
   /* USER CODE END 2 */
 
   /* Call init function for freertos objects (in cmsis_os2.c) */
@@ -198,7 +196,7 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
     HAL_IncTick();
   }
   /* USER CODE BEGIN Callback 1 */
-  /* TIM2：10us 更新中断，软件 PWM 驱动左右轮连续旋转舵机 */
+  /* TIM2：10us 更新中断，输出左右轮软件 PWM */
   if (htim->Instance == TIM2)
   {
     servo_tick();
