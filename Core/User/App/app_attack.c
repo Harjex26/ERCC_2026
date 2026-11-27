@@ -77,8 +77,7 @@
  * 处理（优先级最高，转完/走完才交回锁敌 enemy_track）：
  *   1) B1~B8 任一路读到白 → 原地快速旋转 BOUNDARY_SPIN_MS，转完往前直走一段；
  *   2) 只有 F1/F2 读到白 → 原地快速旋转 BOUNDARY_FRONT_SPIN_MS（更短），
- *      转完往后退一段，再原地旋转 BOUNDARY_FRONT_TURN_MS（车头转 180°），
- *      最后再往前走一段（BOUNDARY_FRONT_ADVANCE_MS）彻底离开边界。
+ *      转完往后退一段，再原地旋转 BOUNDARY_FRONT_TURN_MS（车头转 180°）。
  *   车尾压白向前走、车头压白向后倒，都是让压白的那一头缩回界内；
  *   车头倒完再转 180°，让车头朝回场内。
  * 方向按"哪一侧压白"决定：压左侧就向右转，压右侧就向左转；
@@ -93,11 +92,7 @@
 #define BOUNDARY_FRONT_SPIN_MS     50U   /* F1/F2 触发时原地旋转多久（ms），比线阵短 */
 #define BOUNDARY_FORWARD_SPEED     100   /* 转完直走速度（-100~100） */
 #define BOUNDARY_FORWARD_MS        300U  /* 转完直走多久（ms） */
-#define BOUNDARY_FRONT_FORWARD_SPEED 80  /* 车头压白时倒车速度（-100~100），比车尾直走慢 */
-#define BOUNDARY_FRONT_FORWARD_MS   600U /* 车头压白时倒车多久（ms），比车尾直走更长 */
 #define BOUNDARY_FRONT_TURN_MS     480U  /* 车头压白：倒车后原地转 180° 的旋转时间（ms） */
-#define BOUNDARY_FRONT_ADVANCE_SPEED 80  /* 车头压白：转完 180° 再往前走的速度（-100~100） */
-#define BOUNDARY_FRONT_ADVANCE_MS   400U /* 车头压白：转完 180° 再往前走多久（ms） */
 
 /* 清空追踪里未完成的旋转状态（定义在文件后面，出场应急接管轮子时调用） */
 static void track_turn_state_reset(void);
@@ -122,14 +117,8 @@ static uint16_t boundary_forward_ms_left = 0U;
 /* 直走段的行驶方向：+1 = 往前走（车尾压白），-1 = 往后退（车头压白） */
 static int8_t boundary_drive_dir = 1;
 
-/* 直走段的速度：车尾压白用 BOUNDARY_FORWARD_SPEED，车头压白用 BOUNDARY_FRONT_FORWARD_SPEED */
-static int8_t boundary_drive_speed = 1;
-
 /* 车头压白时，倒车后还要原地转 180° 的剩余时间（ms）；0 = 没有这个动作 */
 static uint16_t boundary_turn180_ms_left = 0U;
-
-/* 车头压白时，转完 180° 还要往前走的剩余时间（ms）；0 = 没有这个动作 */
-static uint16_t boundary_advance_ms_left = 0U;
 
 /* 本次应急锁存的旋转方向：-1 往左转，+1 往右转 */
 static int8_t boundary_spin_dir = 1;
@@ -167,10 +156,10 @@ static uint8_t boundary_escape(void)
   int16_t score;
   int8_t spin_speed;
 
-  /* 旋转 + 直走（+ 车头倒完转 180° + 再往前走）都做完了才允许触发新的一次应急；
+  /* 旋转 + 直走（+ 车头倒完转 180°）都做完了才允许触发新的一次应急；
    * 全部结束当帧就重新判断，还压白就按同一方向继续做，不停下等待 */
   if ((boundary_spin_ms_left == 0U) && (boundary_forward_ms_left == 0U) &&
-      (boundary_turn180_ms_left == 0U) && (boundary_advance_ms_left == 0U))
+      (boundary_turn180_ms_left == 0U))
   {
     level_mask = boundary_level_mask();
 
@@ -216,25 +205,21 @@ static uint8_t boundary_escape(void)
 
     if (level_mask == 0U)
     {
-      /* 只有 F1/F2 读到白：车头压出边界，转短一点，转完往后退，再原地转 180°，
-       * 最后再往前走一段；车头这一段的倒车时间更长、速度给 80 */
+      /* 只有 F1/F2 读到白：车头压出边界，转短一点，转完往后退，再原地转 180° */
       boundary_spin_ms_left = BOUNDARY_FRONT_SPIN_MS;
       boundary_drive_dir = -1;
-      boundary_drive_speed = (int8_t)BOUNDARY_FRONT_FORWARD_SPEED;
-      boundary_forward_ms_left = BOUNDARY_FRONT_FORWARD_MS;
       boundary_turn180_ms_left = BOUNDARY_FRONT_TURN_MS;
-      boundary_advance_ms_left = BOUNDARY_FRONT_ADVANCE_MS;
     }
     else
     {
       /* B1~B8 有一路压白：车尾压出边界，原地旋转，转完往前走 */
       boundary_spin_ms_left = BOUNDARY_SPIN_MS;
       boundary_drive_dir = 1;
-      boundary_drive_speed = (int8_t)BOUNDARY_FORWARD_SPEED;
-      boundary_forward_ms_left = BOUNDARY_FORWARD_MS;
       boundary_turn180_ms_left = 0U;
-      boundary_advance_ms_left = 0U;
     }
+
+    /* 转完直走/倒车一段，把压白的那一头缩回界内 */
+    boundary_forward_ms_left = BOUNDARY_FORWARD_MS;
 
     track_turn_state_reset();
   }
@@ -269,9 +254,9 @@ static uint8_t boundary_escape(void)
 
   if (boundary_forward_ms_left > 0U)
   {
-    /* 第二步：两轮同速直走/倒车一段脱离边界（车尾压白按 100 往前走，车头压白按 80 往后退） */
-    servo_speed_set((int8_t)(boundary_drive_speed * boundary_drive_dir),
-                    (int8_t)(boundary_drive_speed * boundary_drive_dir));
+    /* 第二步：两轮同速直走/倒车一小段脱离边界（车尾压白往前走，车头压白往后退） */
+    servo_speed_set((int8_t)(BOUNDARY_FORWARD_SPEED * boundary_drive_dir),
+                    (int8_t)(BOUNDARY_FORWARD_SPEED * boundary_drive_dir));
 
     if (boundary_forward_ms_left > TRACK_TASK_PERIOD_MS)
     {
@@ -306,24 +291,6 @@ static uint8_t boundary_escape(void)
     else
     {
       boundary_turn180_ms_left = 0U;
-    }
-
-    return 1U;
-  }
-
-  if (boundary_advance_ms_left > 0U)
-  {
-    /* 第四步（仅车头压白）：转完 180° 再往前走一段，彻底离开边界 */
-    servo_speed_set((int8_t)BOUNDARY_FRONT_ADVANCE_SPEED,
-                    (int8_t)BOUNDARY_FRONT_ADVANCE_SPEED);
-
-    if (boundary_advance_ms_left > TRACK_TASK_PERIOD_MS)
-    {
-      boundary_advance_ms_left -= TRACK_TASK_PERIOD_MS;
-    }
-    else
-    {
-      boundary_advance_ms_left = 0U;
     }
 
     return 1U;
