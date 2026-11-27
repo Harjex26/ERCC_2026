@@ -32,6 +32,13 @@
 /* 全速时相对停止位的偏移 tick 数：0.4ms = 40 tick（全速脉宽 1.9ms / 1.1ms） */
 #define SERVO_FULL_OFFSET_TICKS 40u
 
+/*
+ * 速度量程上限：100 = 常规全速（偏移 0.4ms）。
+ * 车头出界后原地转 180° 需要更快，允许到 120（偏移 0.48ms，脉宽 1.02ms / 1.98ms，
+ * 仍在舵机 1.0ms~2.0ms 的有效范围内）；其余场合仍按 -100~+100 用。
+ */
+#define SERVO_SPEED_MAX        120
+
 /* 速度为 0 时的脉宽：1.5ms 停止位（必须持续给信号，断信号轮子会乱转） */
 #define SERVO_STOP_PULSE       SERVO_NEUTRAL_TICKS
 

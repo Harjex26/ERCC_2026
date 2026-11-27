@@ -93,11 +93,14 @@
 #define BOUNDARY_FRONT_SPIN_MS     50U   /* F1/F2 触发时原地旋转多久（ms），比线阵短 */
 #define BOUNDARY_FORWARD_SPEED     100   /* 转完直走速度（-100~100） */
 #define BOUNDARY_FORWARD_MS        300U  /* 转完直走多久（ms） */
-#define BOUNDARY_FRONT_TURN_MS     480U  /* 车头压白：倒车后原地转 180° 的旋转时间（ms） */
 
-/* 车头压白时倒车那一段的时间/速度单独给：时间更长、速度 80 */
+/* 车头压白时倒车那一段的时间/速度单独给：时间短一点、速度 80 */
 #define BOUNDARY_FRONT_FORWARD_SPEED 80
-#define BOUNDARY_FRONT_FORWARD_MS    600U
+#define BOUNDARY_FRONT_FORWARD_MS    300U
+
+/* 车头压白：第二次原地旋转（转 180°）速度给大（跑满 120），时间相应减少保持角度不变 */
+#define BOUNDARY_FRONT_TURN_SPEED    120
+#define BOUNDARY_FRONT_TURN_MS       400U
 
 /* 车头压白：转完 180° 再往前走一段，彻底离开边界 */
 #define BOUNDARY_FRONT_ADVANCE_SPEED 80
@@ -170,6 +173,7 @@ static uint8_t boundary_escape(void)
   uint8_t sensor_index;
   int16_t score;
   int8_t spin_speed;
+  int8_t turn_speed;
 
   /* 旋转 + 直走（+ 车头倒完转 180° + 再往前走）都做完了才允许触发新的一次应急；
    * 全部结束当帧就重新判断，还压白就按同一方向继续做，不停下等待 */
@@ -244,6 +248,7 @@ static uint8_t boundary_escape(void)
   }
 
   spin_speed = (int8_t)BOUNDARY_SPIN_SPEED;
+  turn_speed = (int8_t)BOUNDARY_FRONT_TURN_SPEED;
 
   if (boundary_spin_ms_left > 0U)
   {
@@ -291,16 +296,17 @@ static uint8_t boundary_escape(void)
 
   if (boundary_turn180_ms_left > 0U)
   {
-    /* 第三步（仅车头压白）：倒完再原地转 180°，让车头朝回场内 */
+    /* 第三步（仅车头压白）：倒完再原地转 180°，让车头朝回场内；
+     * 这一段用更大的速度（BOUNDARY_FRONT_TURN_SPEED），所以时间也相应缩短 */
     if (boundary_spin_dir < 0)
     {
       /* 往左转：左轮后退、右轮前进 */
-      servo_speed_set((int8_t)(-spin_speed), spin_speed);
+      servo_speed_set((int8_t)(-turn_speed), turn_speed);
     }
     else
     {
       /* 往右转：左轮前进、右轮后退 */
-      servo_speed_set(spin_speed, (int8_t)(-spin_speed));
+      servo_speed_set(turn_speed, (int8_t)(-turn_speed));
     }
 
     if (boundary_turn180_ms_left > TRACK_TASK_PERIOD_MS)

@@ -79,8 +79,9 @@ void servo_init(void)
 
 /*
  * 设置左右轮速度
- * @param speed_left  左轮速度：-100（全速后退）~ +100（全速前进），0 停止
- * @param speed_right 右轮速度：-100（全速后退）~ +100（全速前进），0 停止
+ * @param speed_left  左轮速度：-SERVO_SPEED_MAX ~ +SERVO_SPEED_MAX，其中 ±100 为常规全速，
+ *                    ±120 只给"车头出界原地转 180°"这种需要更快的场合用
+ * @param speed_right 右轮速度：同上
  */
 void servo_speed_set(int8_t speed_left, int8_t speed_right)
 {
@@ -93,22 +94,22 @@ void servo_speed_set(int8_t speed_left, int8_t speed_right)
   servo_speed_left_out = 0;
   servo_speed_right_out = 0;
 #else
-  if (speed_left > 100)
+  if (speed_left > SERVO_SPEED_MAX)
   {
-    speed_left = 100;
+    speed_left = SERVO_SPEED_MAX;
   }
-  else if (speed_left < -100)
+  else if (speed_left < -SERVO_SPEED_MAX)
   {
-    speed_left = -100;
+    speed_left = -SERVO_SPEED_MAX;
   }
 
-  if (speed_right > 100)
+  if (speed_right > SERVO_SPEED_MAX)
   {
-    speed_right = 100;
+    speed_right = SERVO_SPEED_MAX;
   }
-  else if (speed_right < -100)
+  else if (speed_right < -SERVO_SPEED_MAX)
   {
-    speed_right = -100;
+    speed_right = -SERVO_SPEED_MAX;
   }
 
   servo_speed_left_out = speed_left;
@@ -196,11 +197,18 @@ void servo_shovel_init(void)
   HAL_TIM_PWM_Start(&htim8, TIM_CHANNEL_1);
 }
 
-/* 触发铲子的测距路：正前方那一路（TOF3，索引 2，0 度） */
-#define SHOVEL_SENSOR_INDEX     2U
+/*
+ * 触发铲子的测距路：正前方偏左/偏右 50° 以内的三路
+ *   TOF2（索引 1，-45°）、TOF3（索引 2，0°）、TOF4（索引 3，+45°）
+ * 方位角表见 app_attack.c 的 tof_sensor_angle_deg。
+ */
+static const uint8_t shovel_sensor_index[3] = { 1U, 2U, 3U };
+
+/* 参与判断的测距路数 */
+#define SHOVEL_SENSOR_COUNT     (sizeof(shovel_sensor_index) / sizeof(shovel_sensor_index[0]))
 
 /* 舵机自己的有效测距范围上限（mm）：和 TOF 的"找到敌人"范围（35~550mm）相互独立，
- * 只有正前方目标进入这个距离以内铲子才动作 */
+ * 只有这个角度范围内的目标进入这个距离以内铲子才动作 */
 #define SHOVEL_DETECT_MAX_MM    220U
 
 /* 正前方要连续检测到敌人多久才抬铲（ms），滤掉偶发的一两帧误检 */
@@ -211,6 +219,18 @@ void servo_shovel_init(void)
 
 /* 放下后先等舵机走回放下位置的时间（ms）：这段时间不累计检测，上一次抬放没结束就不开始下一次 */
 #define SHOVEL_DOWN_SETTLE_MS   150U
+
+/*
+ * 铲子动作速度（0~100，越大越快）：
+ *   速度 = 整段行程用多久走完，速度 100 约 100ms、50 约 200ms、70 约 143ms。
+ *   控制周期固定 20ms，所以"每周期走多少"= 行程 × 速度 /(100 × SHOVEL_SPEED_DIV)。
+ * 抬铲调低（50 左右，走得很慢）、放铲调高（100，快速放下）。
+ */
+#define SHOVEL_UP_SPEED         50U
+#define SHOVEL_DOWN_SPEED       100U
+
+/* 速度→每周期步长的换算基准：速度 100 时整段行程约 100ms（5 个控制周期） */
+#define SHOVEL_SPEED_DIV        5U
 
 /* 状态机调用周期（ms），与 attackTask 的 osDelay(20) 保持一致 */
 #define SHOVEL_TASK_PERIOD_MS   20U
@@ -224,43 +244,106 @@ static uint8_t shovel_settle = 0U;
 /* 状态机计时（ms）：回位时是"还要回位多久"，检测时是"已连续检测到多久"，抬起时是"还要保持多久" */
 static uint16_t shovel_timer_ms = 0U;
 
+/* 当前真正写进 CCR1 的脉宽（us）和要走到目标脉宽：两者不同时按速度逐周期逼近，用来控制动作快慢 */
+static uint16_t shovel_ccr_now = SHOVEL_CCR_DOWN;
+static uint16_t shovel_ccr_target = SHOVEL_CCR_DOWN;
+
+/*
+ * 把 CCR1 往目标脉宽推进一步（attackTask 每 20ms 调一次）：
+ * 抬铲用 SHOVEL_UP_SPEED、放铲用 SHOVEL_DOWN_SPEED，步长按整段行程的百分比算
+ */
+static void shovel_ramp_step(void)
+{
+  uint16_t travel;
+  uint16_t step;
+  uint8_t speed_percent;
+
+  if (shovel_ccr_now == shovel_ccr_target)
+  {
+    return;
+  }
+
+  travel = (SHOVEL_CCR_DOWN > SHOVEL_CCR_UP)
+             ? (uint16_t)(SHOVEL_CCR_DOWN - SHOVEL_CCR_UP)
+             : (uint16_t)(SHOVEL_CCR_UP - SHOVEL_CCR_DOWN);
+
+  speed_percent = (shovel_ccr_target > shovel_ccr_now) ? SHOVEL_DOWN_SPEED : SHOVEL_UP_SPEED;
+
+  step = (uint16_t)(((uint32_t)travel * (uint32_t)speed_percent) /
+                    (100U * (uint32_t)SHOVEL_SPEED_DIV));
+  if (step == 0U)
+  {
+    step = 1U;
+  }
+
+  if (shovel_ccr_target > shovel_ccr_now)
+  {
+    if ((uint16_t)(shovel_ccr_target - shovel_ccr_now) <= step)
+    {
+      shovel_ccr_now = shovel_ccr_target;
+    }
+    else
+    {
+      shovel_ccr_now = (uint16_t)(shovel_ccr_now + step);
+    }
+  }
+  else
+  {
+    if ((uint16_t)(shovel_ccr_now - shovel_ccr_target) <= step)
+    {
+      shovel_ccr_now = shovel_ccr_target;
+    }
+    else
+    {
+      shovel_ccr_now = (uint16_t)(shovel_ccr_now - step);
+    }
+  }
+
+  htim8.Instance->CCR1 = shovel_ccr_now;
+}
+
 /*
  * 铲子动作状态机，attackTask 每 20ms 调用一次：
  *   正前方连续检测到 SHOVEL_DETECT_HOLD_MS -> 抬起(CCR1=1500)
  *   保持 SHOVEL_UP_HOLD_MS -> 放下(CCR1=1900)
  *   回位 SHOVEL_DOWN_SETTLE_MS（这段时间不累计检测）-> 回到检测
  * 只要正前方一直检测到目标，就按上面的节奏一直抬放；目标消失后停在放下位置。
- * 全程直接改 TIM8->CCR1，不做角度换算。
+ * 全程不做角度换算，只设目标脉宽；实际 CCR1 由 shovel_ramp_step() 按抬铲/放铲各自的速度逼近目标。
  */
 void servo_angle_update(void)
 {
   uint8_t front_found;
+  uint8_t sensor_pos;
 
-  /* 只看正前方那一路（TOF3，索引 2，0 度），并用舵机自己的距离门限，
-   * 与 TOF 的"找到敌人"范围（35~550mm）相互独立 */
-  if ((tof200c_enemy_info[SHOVEL_SENSOR_INDEX].enemy_found != 0U) &&
-      (tof200c_enemy_info[SHOVEL_SENSOR_INDEX].distance_mm <= SHOVEL_DETECT_MAX_MM))
+  /* 正前方偏左/偏右 50° 内（TOF2/TOF3/TOF4）任意一路检测到近处目标就算"正前方有目标"；
+   * 距离门限用舵机自己的 SHOVEL_DETECT_MAX_MM，与 TOF 的"找到敌人"范围相互独立 */
+  front_found = 0U;
+  for (sensor_pos = 0U; sensor_pos < SHOVEL_SENSOR_COUNT; sensor_pos++)
   {
-    front_found = 1U;
-  }
-  else
-  {
-    front_found = 0U;
+    if ((tof200c_enemy_info[shovel_sensor_index[sensor_pos]].enemy_found != 0U) &&
+        (tof200c_enemy_info[shovel_sensor_index[sensor_pos]].distance_mm <= SHOVEL_DETECT_MAX_MM))
+    {
+      front_found = 1U;
+      break;
+    }
   }
 
   if (shovel_up != 0U)
   {
-    /* 抬起状态：保持一段时间自动放下 */
-    if (shovel_timer_ms > SHOVEL_TASK_PERIOD_MS)
+    /* 抬起状态：先等抬到位（CCR1 到达抬起目标），到位后才开始计保持时间，然后自动放下 */
+    if (shovel_ccr_now == shovel_ccr_target)
     {
-      shovel_timer_ms -= SHOVEL_TASK_PERIOD_MS;
-    }
-    else
-    {
-      htim8.Instance->CCR1 = SHOVEL_CCR_DOWN;
-      shovel_timer_ms = SHOVEL_DOWN_SETTLE_MS;
-      shovel_up = 0U;
-      shovel_settle = 1U;
+      if (shovel_timer_ms > SHOVEL_TASK_PERIOD_MS)
+      {
+        shovel_timer_ms -= SHOVEL_TASK_PERIOD_MS;
+      }
+      else
+      {
+        shovel_ccr_target = SHOVEL_CCR_DOWN;
+        shovel_timer_ms = SHOVEL_DOWN_SETTLE_MS;
+        shovel_up = 0U;
+        shovel_settle = 1U;
+      }
     }
   }
   else if (shovel_settle != 0U)
@@ -288,7 +371,7 @@ void servo_angle_update(void)
 
       if (shovel_timer_ms >= SHOVEL_DETECT_HOLD_MS)
       {
-        htim8.Instance->CCR1 = SHOVEL_CCR_UP;
+        shovel_ccr_target = SHOVEL_CCR_UP;
         shovel_timer_ms = SHOVEL_UP_HOLD_MS;
         shovel_up = 1U;
       }
@@ -298,5 +381,8 @@ void servo_angle_update(void)
       shovel_timer_ms = 0U;
     }
   }
+
+  /* 按抬铲/放铲各自的速度把 CCR1 往目标脉宽推进一步（不是瞬间跳到位） */
+  shovel_ramp_step();
 }
 
