@@ -3,6 +3,12 @@
 #include "drv_servo.h"
 #include "app_guide.h"
 
+/* 编译期检查：抬铲的检测范围必须比 TOF "找到敌人"的最小距离大（两者是独立概念，
+ * 但量级上必须是"舵机门限 > 敌人近距门限"，否则说明参数调反了，直接编译报错提醒） */
+#if (SHOVEL_DETECT_MAX_MM <= TOF200C_ENEMY_MIN_DISTANCE_MM)
+#error "SHOVEL_DETECT_MAX_MM must be greater than TOF200C_ENEMY_MIN_DISTANCE_MM"
+#endif
+
 /* 目标脉宽（单位 tick，1 tick = 10us），供中断使用；停止时为 1.5ms 停止位 */
 static volatile uint16_t servo_pulse_left = SERVO_STOP_PULSE;
 static volatile uint16_t servo_pulse_right = SERVO_STOP_PULSE;
@@ -198,20 +204,12 @@ void servo_shovel_init(void)
 }
 
 /*
- * 触发铲子的测距路：正前方偏左/偏右 50° 以内的三路
- *   TOF2（索引 1，-45°）、TOF3（索引 2，0°）、TOF4（索引 3，+45°）
- * 方位角表见 app_attack.c 的 tof_sensor_angle_deg。
+ * 铲子只看正前方那一路（TOF3，索引 2，0°）：测距有效（range_status == 0）且
+ * 距离 < SHOVEL_DETECT_MAX_MM 就算"正前方有目标"。
+ * 这里用的是原始测距，不用 enemy_found：舵机的触发范围与 TOF 的"找到敌人"范围相互独立。
  */
-static const uint8_t shovel_sensor_index[3] = { 1U, 2U, 3U };
 
-/* 参与判断的测距路数 */
-#define SHOVEL_SENSOR_COUNT     (sizeof(shovel_sensor_index) / sizeof(shovel_sensor_index[0]))
-
-/* 舵机自己的有效测距范围上限（mm）：和 TOF 的"找到敌人"范围（35~550mm）相互独立，
- * 只有这个角度范围内的目标进入这个距离以内铲子才动作 */
-#define SHOVEL_DETECT_MAX_MM    220U
-
-/* 正前方要连续检测到敌人多久才抬铲（ms），滤掉偶发的一两帧误检 */
+/* 正前方要连续检测到目标多久才抬铲（ms），滤掉偶发的一两帧误检 */
 #define SHOVEL_DETECT_HOLD_MS   150U
 
 /* 抬起后保持多久自动放下（ms）：舵机本身转速固定，这个时间决定抬到位没有 */
@@ -313,19 +311,15 @@ static void shovel_ramp_step(void)
 void servo_angle_update(void)
 {
   uint8_t front_found;
-  uint8_t sensor_pos;
 
-  /* 正前方偏左/偏右 50° 内（TOF2/TOF3/TOF4）任意一路检测到近处目标就算"正前方有目标"；
-   * 距离门限用舵机自己的 SHOVEL_DETECT_MAX_MM，与 TOF 的"找到敌人"范围相互独立 */
+  /* 只看 TOF3（索引 2，正前方 0°）：本次测量有效，且距离落在
+   * (TOF200C_ENEMY_MIN_DISTANCE_MM, SHOVEL_DETECT_MAX_MM) 这个区间内才允许抬 */
   front_found = 0U;
-  for (sensor_pos = 0U; sensor_pos < SHOVEL_SENSOR_COUNT; sensor_pos++)
+  if ((tof200c_enemy_info[2].range_status == 0U) &&
+      (tof200c_enemy_info[2].distance_mm > TOF200C_ENEMY_MIN_DISTANCE_MM) &&
+      (tof200c_enemy_info[2].distance_mm < SHOVEL_DETECT_MAX_MM))
   {
-    if ((tof200c_enemy_info[shovel_sensor_index[sensor_pos]].enemy_found != 0U) &&
-        (tof200c_enemy_info[shovel_sensor_index[sensor_pos]].distance_mm <= SHOVEL_DETECT_MAX_MM))
-    {
-      front_found = 1U;
-      break;
-    }
+    front_found = 1U;
   }
 
   if (shovel_up != 0U)

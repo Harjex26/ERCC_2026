@@ -33,11 +33,10 @@
 #define SERVO_FULL_OFFSET_TICKS 40u
 
 /*
- * 速度量程上限：100 = 常规全速（偏移 0.4ms）。
- * 车头出界后原地转 180° 需要更快，允许到 120（偏移 0.48ms，脉宽 1.02ms / 1.98ms，
- * 仍在舵机 1.0ms~2.0ms 的有效范围内）；其余场合仍按 -100~+100 用。
+ * 速度量程上限：100 = 全速（偏移 0.4ms，脉宽 1.9ms / 1.1ms）。
+ * 超过 100 只是把脉宽继续往外顶（>120 会出 1.0~2.0ms 的有效范围），所以统一夹在 ±100。
  */
-#define SERVO_SPEED_MAX        120
+#define SERVO_SPEED_MAX        100
 
 /* 速度为 0 时的脉宽：1.5ms 停止位（必须持续给信号，断信号轮子会乱转） */
 #define SERVO_STOP_PULSE       SERVO_NEUTRAL_TICKS
@@ -66,13 +65,19 @@ void servo_tick(void);
 #define SHOVEL_CCR_DOWN         1910u    /* 铲子放下位置 */
 #define SHOVEL_CCR_UP           1580u    /* 铲子抬起位置 */
 
+/* 铲子触发：只看正前方那一路（TOF3，索引 2，0°），本次测距有效、距离落在
+ * (TOF200C_ENEMY_MIN_DISTANCE_MM, SHOVEL_DETECT_MAX_MM) 区间内才允许抬铲。
+ * 上界是舵机自己的概念；下界复用了 TOF 的敌人近距门限 */
+#define SHOVEL_DETECT_MAX_MM    200U
+
 /* 启动 TIM8_CH1 的 PWM 输出，并把铲子停在放下位置（main.c 上电调用一次） */
 void servo_shovel_init(void);
 
 /*
- * 铲子动作状态机：attackTask 每 20ms 调用一次，内部读正前方那一路测距（TOF3，索引 2），
- * 按"检测到 -> 抬起 -> 保持 -> 放下"的节奏直接改 TIM8->CCR1；只要一直检测到目标就一直抬放，
- * 目标消失后停在放下位置。不做角度换算。
+ * 铲子动作状态机：attackTask 每 20ms 调用一次。
+ * 内部只读 TOF3（索引 2）：测距有效且距离 < SHOVEL_DETECT_MAX_MM 并连续维持一段时间后抬铲，
+ * 保持一会儿自动放下，放下回位后再重新累计；只要一直检测到就一直抬放。
+ * 全程不做角度换算，只改 TIM8->CCR1。
  */
 void servo_angle_update(void);
 

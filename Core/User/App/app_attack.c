@@ -25,8 +25,8 @@
  */
 #define TRACK_SPEED            90
 
-/* 转弯速度（弧线转弯时外侧轮的速度） */
-#define TRACK_TURN_SPEED       60
+/* 转弯速度：弧线转弯时的外侧轮速度，也是大角度原地反转时两轮的速度 */
+#define TRACK_TURN_SPEED       90
 
 /*
  * 弧线转弯时内侧轮的前进速度：内侧轮不再反转，保留一个较小的正速度，
@@ -76,8 +76,8 @@
  * 全部按 白:1、黑:0 读；正常全黑，任何一路读到白就说明那一侧压出边界。
  * 处理（优先级最高，转完/走完才交回锁敌 enemy_track）：
  *   1) B1~B8 任一路读到白 → 原地快速旋转 BOUNDARY_SPIN_MS，转完往前直走一段；
- *   2) 只有 F1/F2 读到白 → 原地快速旋转 BOUNDARY_FRONT_SPIN_MS（更短），
- *      转完往后退一段，再原地旋转 BOUNDARY_FRONT_TURN_MS（车头转 180°），
+ *   2) 只有 F1/F2 读到白 → 直接往后退一段（BOUNDARY_FRONT_FORWARD_MS），
+ *      退完原地旋转 BOUNDARY_FRONT_TURN_MS（车头转 180°），
  *      最后再往前走一段（BOUNDARY_FRONT_ADVANCE_MS）彻底离开边界。
  *   车尾压白向前走、车头压白向后倒，都是让压白的那一头缩回界内；
  *   车头倒完再转 180°，让车头朝回场内。
@@ -90,17 +90,16 @@
  */
 #define BOUNDARY_SPIN_SPEED        100   /* 原地快速旋转速度（-100~100） */
 #define BOUNDARY_SPIN_MS           75U   /* B1~B8（车尾）触发时原地旋转多久（ms） */
-#define BOUNDARY_FRONT_SPIN_MS     50U   /* F1/F2 触发时原地旋转多久（ms），比线阵短 */
 #define BOUNDARY_FORWARD_SPEED     100   /* 转完直走速度（-100~100） */
 #define BOUNDARY_FORWARD_MS        300U  /* 转完直走多久（ms） */
 
-/* 车头压白时倒车那一段的时间/速度单独给：时间短一点、速度 80 */
+/* 车头压白时不先原地转，直接倒车：速度 80、时间 600ms */
 #define BOUNDARY_FRONT_FORWARD_SPEED 80
-#define BOUNDARY_FRONT_FORWARD_MS    300U
+#define BOUNDARY_FRONT_FORWARD_MS    600U
 
-/* 车头压白：第二次原地旋转（转 180°）速度给大（跑满 120），时间相应减少保持角度不变 */
-#define BOUNDARY_FRONT_TURN_SPEED    120
-#define BOUNDARY_FRONT_TURN_MS       400U
+/* 车头压白：第二次原地旋转（转 180°）速度给大（跑满 100），时间相应减少保持角度不变 */
+#define BOUNDARY_FRONT_TURN_SPEED    100
+#define BOUNDARY_FRONT_TURN_MS       640U
 
 /* 车头压白：转完 180° 再往前走一段，彻底离开边界 */
 #define BOUNDARY_FRONT_ADVANCE_SPEED 80
@@ -224,9 +223,9 @@ static uint8_t boundary_escape(void)
 
     if (level_mask == 0U)
     {
-      /* 只有 F1/F2 读到白：车头压出边界，转短一点，转完往后退（更久、速度 80），
-       * 再原地转 180°，最后再往前走一段 */
-      boundary_spin_ms_left = BOUNDARY_FRONT_SPIN_MS;
+      /* 只有 F1/F2 读到白：车头压出边界，不先原地转，直接往后退（600ms、速度 80），
+       * 退完再原地转 180°，最后再往前走一段 */
+      boundary_spin_ms_left = 0U;
       boundary_drive_dir = -1;
       boundary_drive_speed = (int8_t)BOUNDARY_FRONT_FORWARD_SPEED;
       boundary_forward_ms_left = BOUNDARY_FRONT_FORWARD_MS;
@@ -662,8 +661,8 @@ void attackTask(void const * argument)
     /* 调试用：每轮加一，串口打印可以看到 attack 任务是否在跑 */
     attack_loop_count++;
 
-    /* 铲子动作状态机在 drv_servo.c 的 servo_angle_update() 里：正前方连续检测到敌人就抬（CCR1=1500），
-     * 保持一会儿自动放下（CCR1=1950），放下后等目标连续丢失才允许再抬 */
+    /* 铲子动作状态机在 drv_servo.c 的 servo_angle_update() 里：只看正前方那一路（TOF3），
+     * 测距有效且距离 <200mm 并连续维持一段时间就抬，保持一会儿自动放下，放下回位后重新累计 */
     servo_angle_update();
 
     /* 出场应急优先级最高：压白时先转回界内并全速前冲，不做追踪 */
