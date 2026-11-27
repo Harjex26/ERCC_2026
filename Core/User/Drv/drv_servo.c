@@ -222,9 +222,9 @@ void servo_shovel_init(void)
  * 铲子动作速度（0~100，越大越快）：
  *   速度 = 整段行程用多久走完，速度 100 约 100ms、50 约 200ms、70 约 143ms。
  *   控制周期固定 20ms，所以"每周期走多少"= 行程 × 速度 /(100 × SHOVEL_SPEED_DIV)。
- * 抬铲调低（50 左右，走得很慢）、放铲调高（100，快速放下）。
+ * 抬铲、放铲都跑满 100（各约 100ms 到位）。
  */
-#define SHOVEL_UP_SPEED         50U
+#define SHOVEL_UP_SPEED         100U
 #define SHOVEL_DOWN_SPEED       100U
 
 /* 速度→每周期步长的换算基准：速度 100 时整段行程约 100ms（5 个控制周期） */
