@@ -39,10 +39,10 @@
 #define TRACK_FORWARD_SPEED    40
 
 /* 识别到过敌人又丢失后，原地旋转搜索的速度 */
-#define TRACK_PATROL_SPEED     25
+#define TRACK_PATROL_SPEED     15
 
 /* 方位角绝对值小于该值就认为已经对准，直行 */
-#define TRACK_STRAIGHT_BAND_DEG 10.0f
+#define TRACK_STRAIGHT_BAND_DEG 70.0f
 
 /* 方位角绝对值大于该值算"大角度"：两轮直接反转，原地快速转向；
  * 介于 TRACK_STRAIGHT_BAND_DEG 和该值之间的小角度才边走边转（弧线）。
@@ -64,6 +64,7 @@
 #define TRACK_TURN_MS_PER_DEG  3U     /* 每 1 度方位角对应的旋转维持时间（ms） */
 #define TRACK_TURN_MS_MIN      40U    /* 单次旋转最短维持时间（ms） */
 #define TRACK_TURN_MS_MAX      600U   /* 单次旋转最长维持时间（ms） */
+#define TRACK_TURN_TIME_SCALE  0.9f   /* 左右转时间整体缩放：0.9 = 比原来减小 10% */
 #define TRACK_TASK_PERIOD_MS   20U    /* attackTask 循环周期（ms），与 osDelay(20) 一致 */
 
 /* 寻敌总开关 TRACK_DISABLE 在 app_config.h 里统一配置 */
@@ -473,6 +474,10 @@ static uint16_t track_turn_hold_time(float angle_deg)
   {
     hold_ms = (float)TRACK_TURN_MS_MAX;
   }
+
+  /* 左右转时间整体缩小（TRACK_TURN_TIME_SCALE = 0.9 -> 减小 10%） */
+  hold_ms *= TRACK_TURN_TIME_SCALE;
+
   return (uint16_t)hold_ms;
 }
 
@@ -613,6 +618,10 @@ void attackTask(void const * argument)
 
     /* 调试用：每轮加一，串口打印可以看到 attack 任务是否在跑 */
     attack_loop_count++;
+
+    /* 铲子动作状态机在 drv_servo.c 的 servo_angle_update() 里：正前方连续检测到敌人就抬（CCR1=1500），
+     * 保持一会儿自动放下（CCR1=1950），放下后等目标连续丢失才允许再抬 */
+    servo_angle_update();
 
     /* 出场应急优先级最高：压白时先转回界内并全速前冲，不做追踪 */
 #if (BOUNDARY_DISABLE == 0)

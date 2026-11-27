@@ -114,6 +114,8 @@ int main(void)
 #endif
   /* 初始化左右轮连续旋转舵机：拉低两路信号 + 启动 TIM2 10us 更新中断（软件 PWM） */
   servo_init();
+  /* 初始化铲子舵机：启动 TIM8_CH1 的 PWM 输出，上电先停在放下位置（CCR1=1950） */
+  servo_shovel_init();
   /* USER CODE END 2 */
 
   /* Call init function for freertos objects (in cmsis_os2.c) */

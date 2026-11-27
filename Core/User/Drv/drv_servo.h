@@ -8,8 +8,8 @@
  *
  * 控制信号：20ms 周期，高电平脉宽决定转速和方向，以舵机说明书为准：
  *   1.5ms            停止位
- *   1.3ms            全速顺时针；1.3ms~1.5ms 之间顺时针速度逐渐降低
- *   1.7ms            全速逆时针；1.5ms~1.7ms 之间逆时针速度逐渐降低
+ *   1.1ms            全速顺时针；1.1ms~1.5ms 之间顺时针速度逐渐降低
+ *   1.9ms            全速逆时针；1.5ms~1.9ms 之间逆时针速度逐渐降低
  *   速度为 0         持续输出 1.5ms 停止位；断信号时轮子会自己乱转/抖动
  *
  * 实现方式：TIM2 每 10us 触发一次更新中断（PSC=72-1，ARR=10-1），
@@ -29,8 +29,8 @@
 /* 停止位脉宽：1.5ms = 150 tick */
 #define SERVO_NEUTRAL_TICKS    150u
 
-/* 全速时相对停止位的偏移 tick 数：0.2ms = 20 tick */
-#define SERVO_FULL_OFFSET_TICKS 20u
+/* 全速时相对停止位的偏移 tick 数：0.4ms = 40 tick（全速脉宽 1.9ms / 1.1ms） */
+#define SERVO_FULL_OFFSET_TICKS 40u
 
 /* 速度为 0 时的脉宽：1.5ms 停止位（必须持续给信号，断信号轮子会乱转） */
 #define SERVO_STOP_PULSE       SERVO_NEUTRAL_TICKS
@@ -50,28 +50,23 @@ void servo_get_speed(int8_t *speed_left, int8_t *speed_right);
 /* TIM2 更新中断里调用：输出两路 20ms 周期、10us 分辨率的软件 PWM */
 void servo_tick(void);
 
-/* ==================== 270° 位置舵机（TIM8_CH1 / PC6） ====================
+/* ==================== 铲子舵机（TIM8_CH1 / PC6，位置舵机） ====================
  *
- * 控制信号：硬件 PWM，TIM8 由 CubeMX 配置为 PSC=72-1、ARR=20000-1，
- *           即计数 1us、周期 20ms(50Hz)；PC6 复用推挽已在 MX_TIM8_Init() 里配好，
- *           main.c 已调用 MX_TIM8_Init()，这里只需要启动通道并改比较值。
- *
- * 角度映射：0° -> 0.5ms，270° -> 2.5ms（常见 270° 舵机规格）；
- *           若实际舵机是 0.5~2.5ms 的其它角度（如 180°），改下面的宏即可。
- *
- * 用法：main.c 的 USER CODE 2 里调用 servo_angle_init()，
- *       之后任意位置用 servo_set_angle(角度) 控制。
+ * 直接用 CCR1 给脉宽（单位 us），不做角度换算：1950 = 放下，1500 = 抬起。
+ * TIM8 由 CubeMX 配置成 PSC=72-1、ARR=20000-1（1us 计数、20ms 周期），
+ * 所以 CCR1 的数值就是高电平脉宽的微秒数。
  */
-#define SERVO_ANGLE_MIN_DEG     0.0f     /* 最小角度 */
-#define SERVO_ANGLE_MAX_DEG     270.0f   /* 最大角度 */
-#define SERVO_PULSE_MIN_US      500u     /* 0° 对应的高电平脉宽(us) */
-#define SERVO_PULSE_MAX_US      2500u    /* 270° 对应的高电平脉宽(us) */
-#define SERVO_ANGLE_INIT_DEG    0.0f     /* 初始化角度，想上电回中位可改 135.0f */
+#define SHOVEL_CCR_DOWN         1910u    /* 铲子放下位置 */
+#define SHOVEL_CCR_UP           1580u    /* 铲子抬起位置 */
 
-/* 初始化 TIM8_CH1 舵机：先设定初始角度，再启动 PWM 输出 */
-void servo_angle_init(void);
+/* 启动 TIM8_CH1 的 PWM 输出，并把铲子停在放下位置（main.c 上电调用一次） */
+void servo_shovel_init(void);
 
-/* 设置舵机角度：0 ~ 270°，超出范围自动限幅 */
-void servo_set_angle(float angle_deg);
+/*
+ * 铲子动作状态机：attackTask 每 20ms 调用一次，内部读正前方那一路测距（TOF3，索引 2），
+ * 按"检测到 -> 抬起 -> 保持 -> 放下"的节奏直接改 TIM8->CCR1；只要一直检测到目标就一直抬放，
+ * 目标消失后停在放下位置。不做角度换算。
+ */
+void servo_angle_update(void);
 
 #endif

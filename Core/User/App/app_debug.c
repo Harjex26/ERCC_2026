@@ -71,44 +71,44 @@ void debugTask(void const * argument)
     //   has_logged_status = 1U;
     // }
     //
-    // /* 调试：每 20ms 打一行。
-    //  * TOF: 5 路距离（mm）；S: 5 路 RangeStatus（0 才有效）；E: 5 路 enemy_found（1=该路找到敌人）；
-    //  * V: enemy_bearing_valid（1=attack 层找到敌人）；B: 敌人方位角（度）；A: attack 任务循环计数（不涨就是任务没跑）；
-    //  * X: 出场应急标志（1=正在压白出场应急，此时不追踪）；K: FreeRTOS 剩余堆字节；T: attack 任务句柄（0=任务创建失败）。
-    //  * 整行先拼好再一次性 DMA 发送：usart_printf 共用一个发送缓冲区，连发多包会互相覆盖。 */
-    // {
-    //   char line[128];
-    //   int  len = 0;
-    //
-    //   len += snprintf(line + len, sizeof(line) - (size_t)len, "TOF:");
-    //   for (sensor_index = 0U; sensor_index < TOF200C_SENSOR_COUNT; sensor_index++)
-    //   {
-    //     len += snprintf(line + len, sizeof(line) - (size_t)len, " %4u",
-    //                     (unsigned int)tof200c_enemy_info[sensor_index].distance_mm);
-    //   }
-    //   len += snprintf(line + len, sizeof(line) - (size_t)len, " S:");
-    //   for (sensor_index = 0U; sensor_index < TOF200C_SENSOR_COUNT; sensor_index++)
-    //   {
-    //     len += snprintf(line + len, sizeof(line) - (size_t)len, "%u",
-    //                     (unsigned int)tof200c_enemy_info[sensor_index].range_status);
-    //   }
-    //   len += snprintf(line + len, sizeof(line) - (size_t)len, " E:");
-    //   for (sensor_index = 0U; sensor_index < TOF200C_SENSOR_COUNT; sensor_index++)
-    //   {
-    //     len += snprintf(line + len, sizeof(line) - (size_t)len, "%u",
-    //                     (unsigned int)tof200c_enemy_info[sensor_index].enemy_found);
-    //   }
-    //   len += snprintf(line + len, sizeof(line) - (size_t)len, " V:%u B:%d A:%lu X:%u",
-    //                  (unsigned int)enemy_bearing_valid,
-    //                  (int)enemy_bearing_deg,
-    //                  (unsigned long)attack_loop_count,
-    //                  (unsigned int)attack_escape_active);
-    //   (void)snprintf(line + len, sizeof(line) - (size_t)len, " K:%u T:%08lX",
-    //                  (unsigned int)xPortGetFreeHeapSize(),
-    //                  (unsigned long)(uintptr_t)attackHandle);
-    //   (void)snprintf(line + len, sizeof(line) - (size_t)len, "\r\n");
-    //   usart_printf(&huart3, "%s", line);
-    // }
+    /* 调试：每 20ms 打一行。
+     * TOF: 5 路距离（mm）；S: 5 路 RangeStatus（0 才有效）；E: 5 路 enemy_found（1=该路找到敌人）；
+     * V: enemy_bearing_valid（1=attack 层找到敌人）；B: 敌人方位角（度）；A: attack 任务循环计数（不涨就是任务没跑）；
+     * X: 出场应急标志（1=正在压白出场应急，此时不追踪）；K: FreeRTOS 剩余堆字节；T: attack 任务句柄（0=任务创建失败）。
+     * 整行先拼好再一次性 DMA 发送：usart_printf 共用一个发送缓冲区，连发多包会互相覆盖。 */
+    {
+      char line[128];
+      int  len = 0;
+
+      len += snprintf(line + len, sizeof(line) - (size_t)len, "TOF:");
+      for (sensor_index = 0U; sensor_index < TOF200C_SENSOR_COUNT; sensor_index++)
+      {
+        len += snprintf(line + len, sizeof(line) - (size_t)len, " %4u",
+                        (unsigned int)tof200c_enemy_info[sensor_index].distance_mm);
+      }
+      len += snprintf(line + len, sizeof(line) - (size_t)len, " S:");
+      for (sensor_index = 0U; sensor_index < TOF200C_SENSOR_COUNT; sensor_index++)
+      {
+        len += snprintf(line + len, sizeof(line) - (size_t)len, "%u",
+                        (unsigned int)tof200c_enemy_info[sensor_index].range_status);
+      }
+      len += snprintf(line + len, sizeof(line) - (size_t)len, " E:");
+      for (sensor_index = 0U; sensor_index < TOF200C_SENSOR_COUNT; sensor_index++)
+      {
+        len += snprintf(line + len, sizeof(line) - (size_t)len, "%u",
+                        (unsigned int)tof200c_enemy_info[sensor_index].enemy_found);
+      }
+      len += snprintf(line + len, sizeof(line) - (size_t)len, " V:%u B:%d A:%lu X:%u",
+                     (unsigned int)enemy_bearing_valid,
+                     (int)enemy_bearing_deg,
+                     (unsigned long)attack_loop_count,
+                     (unsigned int)attack_escape_active);
+      (void)snprintf(line + len, sizeof(line) - (size_t)len, " K:%u T:%08lX",
+                     (unsigned int)xPortGetFreeHeapSize(),
+                     (unsigned long)(uintptr_t)attackHandle);
+      (void)snprintf(line + len, sizeof(line) - (size_t)len, "\r\n");
+      usart_printf(&huart3, "%s", line);
+    }
     /* 出界检测调试行（整行拼好再一次性 DMA 发送，usart_printf 共用缓冲区，连发多包会互相覆盖）：
      *   G : 10 路灰度滤波后的位图，bit0~7=B1~B8（车尾线阵，B1 最右、B8 最左），bit8=F1，bit9=F2，对应位为 1 表示读到白
      *   X : 出界应急是否占用轮子（1=正在旋转/直走，或处理完等待回黑）；SP : 剩余旋转时间 ms；FW : 剩余直走时间 ms
@@ -145,9 +145,9 @@ void debugTask(void const * argument)
     //   usart_printf(&huart3, "%s", line);
     // }
       /* 10 路灰度 + 寻敌方位角：V=是否找到敌人，B=方位角（-90 最左、0 正前、+90 最右） */
-      usart_printf(&huart3, "%d,%d,%d,%d,%d,%d,%d,%d,%d,%d V:%u B:%d\r\n",
-                   B1, B2, B3, B4, B5, B6, B7, B8, F1, F2,
-                   (unsigned int)enemy_bearing_valid, (int)enemy_bearing_deg);
+      // usart_printf(&huart3, "%d,%d,%d,%d,%d,%d,%d,%d,%d,%d V:%u B:%d\r\n",
+      //              B1, B2, B3, B4, B5, B6, B7, B8, F1, F2,
+      //              (unsigned int)enemy_bearing_valid, (int)enemy_bearing_deg);
     osDelay(20U);
   }
 }
