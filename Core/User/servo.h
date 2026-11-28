@@ -21,8 +21,8 @@ enum
 #define SERVO_STOP_PULSE        1500u   /* 速度为零 */
 #define SERVO_UP_SPEED_PULSE    2500u   /* 抬起方向速度，可用 1600~2500 之间的值降速 */
 #define SERVO_DOWN_SPEED_PULSE  500u    /* 放下方向速度，可用 1400~500 之间的值降速 */
-#define SERVO_UP_TRAVEL_MS      120u    /* 从最低转到最高所需时间（ms），实测校准 */
-#define SERVO_DOWN_TRAVEL_MS    125u    /* 从最高转回最低所需时间（ms），实测校准；
+#define SERVO_UP_TRAVEL_MS      150u    /* 从最低转到最高所需时间（ms），实测校准 */
+#define SERVO_DOWN_TRAVEL_MS    152u    /* 从最高转回最低所需时间（ms），实测校准；
                                          * 放铲角度偏大就调小，偏小就调大 */
 
 /* K 键：连续升降时每次抬起 / 放下的转动时长（ms），默认取满行程时间的一半，
@@ -31,7 +31,7 @@ enum
 #define SERVO_K_DOWN_TRAVEL_MS  62u
 
 /* F 键：铲抬到顶后保持多久自动放下（ms），按需修改 */
-#define SERVO_LIFT_HOLD_MS 130u
+#define SERVO_LIFT_HOLD_MS 100u
 
 /* K 键：连续升降，抬到顶 / 放到底后各停留多久（ms），按需修改 */
 #define SERVO_K_UP_MS 70u
