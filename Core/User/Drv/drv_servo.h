@@ -68,7 +68,7 @@ void servo_tick(void);
 /* 铲子触发：只看正前方那一路（TOF3，索引 2，0°），本次测距有效、距离落在
  * (TOF200C_ENEMY_MIN_DISTANCE_MM, SHOVEL_DETECT_MAX_MM) 区间内才允许抬铲。
  * 上界是舵机自己的概念；下界复用了 TOF 的敌人近距门限 */
-#define SHOVEL_DETECT_MAX_MM    200U
+#define SHOVEL_DETECT_MAX_MM    140U
 
 /* 启动 TIM8_CH1 的 PWM 输出，并把铲子停在放下位置（main.c 上电调用一次） */
 void servo_shovel_init(void);
