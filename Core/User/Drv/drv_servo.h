@@ -62,7 +62,7 @@ void servo_tick(void);
  * TIM8 由 CubeMX 配置成 PSC=72-1、ARR=20000-1（1us 计数、20ms 周期），
  * 所以 CCR1 的数值就是高电平脉宽的微秒数。
  */
-#define SHOVEL_CCR_DOWN         110u    /* 铲子放下位置 */
+#define SHOVEL_CCR_DOWN         1910u    /* 铲子放下位置 */
 #define SHOVEL_CCR_UP           1580u    /* 铲子抬起位置 */
 
 /* 铲子触发：只看正前方那一路（TOF3，索引 2，0°），本次测距有效、距离落在
