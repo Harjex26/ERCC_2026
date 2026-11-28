@@ -25,41 +25,33 @@
  */
 #define TRACK_SPEED            90
 
-/* 转弯速度：弧线转弯时的外侧轮速度，也是大角度原地反转时两轮的速度 */
+/* 转向速度：两轮一正一反原地转向时用的速度（-100~100） */
 #define TRACK_TURN_SPEED       90
-
-/*
- * 弧线转弯时内侧轮的前进速度：内侧轮不再反转，保留一个较小的正速度，
- * 外侧轮全速前进 → 车一边往前走一边转向，不再原地打转。
- * 0 = 内侧轮停住（以一侧轮为圆心转），越大越接近直行。
- */
-#define TRACK_TURN_FORWARD_SPEED 20
 
 /* 还没识别到过敌人时的直行搜索速度 */
 #define TRACK_FORWARD_SPEED    40
 
-/* 识别到过敌人又丢失后，原地旋转搜索的速度 */
-#define TRACK_PATROL_SPEED     15
-
-/* 方位角绝对值小于该值就认为已经对准，直行 */
-#define TRACK_STRAIGHT_BAND_DEG 70.0f
-
-/* 方位角绝对值大于该值算"大角度"：两轮直接反转，原地快速转向；
- * 介于 TRACK_STRAIGHT_BAND_DEG 和该值之间的小角度才边走边转（弧线）。
- * 注意：VL53L0X 的 FOV 只有约 ±12.5°，单侧传感器给出的方位角集中在 ±45°/±90°，
- * 阈值取 45° 会让绝大多数"大角度"落进弧线分支，所以取 30°。
+/*
+ * 识别到过敌人又丢失后的原地旋转搜索：
+ * 速度 = TRACK_PATROL_AMPLITUDE * |sin(相位)|，方向固定（左轮正、右轮反），
+ * 即转速按正弦脉动（0 → 25 → 0 → 25……），比恒速更容易重新扫到目标。
+ * 相位按 TRACK_PATROL_PERIOD_MS 走完一整个正弦周期。
  */
-#define TRACK_SPIN_ANGLE_DEG   30.0f
+#define TRACK_PATROL_AMPLITUDE 25.0f
+#define TRACK_PATROL_PERIOD_MS 1000U
+
+/* 方位角绝对值小于该值就认为已经对准，直行；否则两轮一正一反原地转向 */
+#define TRACK_STRAIGHT_BAND_DEG 10.0f
 
 #define TRACK_PI_F             3.14159265f
 #define TRACK_DEG_TO_RAD       (TRACK_PI_F / 180.0f)
 
 /*
- * 转向：外侧轮固定 TRACK_TURN_SPEED，内侧轮保持 TRACK_TURN_FORWARD_SPEED 前进（大角度则两轮反转），
+ * 转向：两轮一正一反原地转（朝敌人那一侧），速度固定 TRACK_TURN_SPEED，
  * 按方位角改的是“这一段转向维持多久”：
  *   方位角越大转得越久（TRACK_TURN_MS_PER_DEG 毫秒/度），
  *   一旦转满时间就立刻按最新方位角决定下一段，中间不停车（避免一顿一顿）。
- * 好处：小角度不会因为速度太低落进舵机死区，也不会一路转过头来回摆。
+ * 好处：转向速度固定不会落进舵机死区，也不会一路转过头来回摆。
  */
 #define TRACK_TURN_MS_PER_DEG  3U     /* 每 1 度方位角对应的旋转维持时间（ms） */
 #define TRACK_TURN_MS_MIN      40U    /* 单次旋转最短维持时间（ms） */
@@ -473,10 +465,9 @@ static uint8_t track_calc_bearing(float *bearing_deg)
 
 /*
  * 根据敌人方位角驱动轮子：
- *   大角度（|方位角| > TRACK_SPIN_ANGLE_DEG）-> 两轮反转，原地快速转向
- *   小角度（|方位角| <= TRACK_SPIN_ANGLE_DEG 且未对准）-> 外侧轮快、内侧轮慢，边走边转
- *   已经对准   -> 两轮同速直行
- *   没找到敌人 -> 没识别到过就直行找目标，识别过又丢失就原地旋转搜索
+ *   已经对准（|方位角| <= TRACK_STRAIGHT_BAND_DEG）-> 两轮同速直行
+ *   否则 -> 两轮一正一反原地转向，把车头转向敌人那一侧
+ *   没找到敌人 -> 没识别到过就直行找目标，识别过又丢失就正弦脉动原地搜索
  * 方位角同时发布到 enemy_bearing_deg / enemy_bearing_valid，供串口打印
  */
 /* 剩余旋转维持时间（ms），>0 表示正在旋转 */
@@ -485,15 +476,14 @@ static uint16_t track_turn_hold_ms_left = 0U;
 /* 旋转方向：+1 右转（左轮正转、右轮反转），-1 左转，0 不转 */
 static int8_t track_turn_dir = 0;
 
-/* 本次转向是否为原地快速转向（大角度）：1=两轮反转原地转，0=边走边转弧线 */
-static uint8_t track_turn_in_place = 0U;
+/* 没找到敌人原地搜索的正弦相位（0 ~ TRACK_PATROL_PERIOD_MS） */
+static uint16_t track_patrol_phase_ms = 0U;
 
 /* 清空追踪里未完成的旋转状态（出场应急接管轮子时调用） */
 static void track_turn_state_reset(void)
 {
   track_turn_hold_ms_left = 0U;
   track_turn_dir = 0;
-  track_turn_in_place = 0U;
 }
 
 /*
@@ -536,7 +526,6 @@ void enemy_track(void)
 
     track_turn_hold_ms_left = 0U;
     track_turn_dir = 0;
-    track_turn_in_place = 0U;
 
     if (track_enemy_seen == 0U)
     {
@@ -545,14 +534,27 @@ void enemy_track(void)
     }
     else
     {
-      /* 识别过敌人、现在丢失了：原地旋转搜索 */
-      servo_speed_set((int8_t)TRACK_PATROL_SPEED, (int8_t)(-TRACK_PATROL_SPEED));
+      /* 识别过敌人、现在丢失了：原地旋转搜索，转速按正弦脉动 */
+      float patrol_speed;
+      float phase;
+
+      track_patrol_phase_ms += TRACK_TASK_PERIOD_MS;
+      if (track_patrol_phase_ms >= TRACK_PATROL_PERIOD_MS)
+      {
+        track_patrol_phase_ms -= TRACK_PATROL_PERIOD_MS;
+      }
+
+      phase = ((float)track_patrol_phase_ms / (float)TRACK_PATROL_PERIOD_MS) * (2.0f * TRACK_PI_F);
+      patrol_speed = TRACK_PATROL_AMPLITUDE * fabsf(sinf(phase));
+
+      servo_speed_set((int8_t)patrol_speed, (int8_t)(-patrol_speed));
     }
     return;
   }
 
   /* 识别到敌人了，记住状态：以后再丢失目标就改成原地旋转 */
   track_enemy_seen = 1U;
+  track_patrol_phase_ms = 0U;
 
   /* 方位角四舍五入到整数度，方便串口看 */
   if (bearing_deg >= 0.0f)
@@ -571,7 +573,6 @@ void enemy_track(void)
     /* 已经对准：清掉旋转状态，两轮同速直行 */
     track_turn_hold_ms_left = 0U;
     track_turn_dir = 0;
-    track_turn_in_place = 0U;
     servo_speed_set((int8_t)TRACK_SPEED, (int8_t)TRACK_SPEED);
     return;
   }
@@ -583,27 +584,15 @@ void enemy_track(void)
     {
       track_turn_hold_ms_left -= TRACK_TASK_PERIOD_MS;
 
-      if (track_turn_in_place != 0U)
+      if (track_turn_dir > 0)
       {
-        /* 大角度：两轮反转，原地快速转向 */
-        if (track_turn_dir > 0)
-        {
-          servo_speed_set((int8_t)TRACK_TURN_SPEED, (int8_t)(-TRACK_TURN_SPEED));
-        }
-        else
-        {
-          servo_speed_set((int8_t)(-TRACK_TURN_SPEED), (int8_t)TRACK_TURN_SPEED);
-        }
-      }
-      else if (track_turn_dir > 0)
-      {
-        /* 小角度：左轮快、右轮慢，边走边转（弧线） */
-        servo_speed_set((int8_t)TRACK_TURN_SPEED, (int8_t)TRACK_TURN_FORWARD_SPEED);
+        /* 敌人偏右：左轮正转、右轮反转，车头向右转 */
+        servo_speed_set((int8_t)TRACK_TURN_SPEED, (int8_t)(-TRACK_TURN_SPEED));
       }
       else
       {
-        /* 小角度：右轮快、左轮慢，边走边转（弧线） */
-        servo_speed_set((int8_t)TRACK_TURN_FORWARD_SPEED, (int8_t)TRACK_TURN_SPEED);
+        /* 敌人偏左：右轮正转、左轮反转，车头向左转 */
+        servo_speed_set((int8_t)(-TRACK_TURN_SPEED), (int8_t)TRACK_TURN_SPEED);
       }
       return;
     }
@@ -612,32 +601,19 @@ void enemy_track(void)
     track_turn_hold_ms_left = 0U;
   }
 
-  /* 开始新的一段转向：大角度两轮反转原地快速转，小角度边走边转（弧线） */
+  /* 开始新的一段转向：两轮一正一反原地转，朝敌人那一侧 */
   track_turn_dir = (bearing_deg > 0.0f) ? (int8_t)1 : (int8_t)-1;
-  track_turn_in_place = (fabsf(bearing_deg) > TRACK_SPIN_ANGLE_DEG) ? 1U : 0U;
   track_turn_hold_ms_left = track_turn_hold_time(bearing_deg);
 
-  if (track_turn_in_place != 0U)
+  if (track_turn_dir > 0)
   {
-    /* 大角度：两轮反转，原地快速转向 */
-    if (track_turn_dir > 0)
-    {
-      servo_speed_set((int8_t)TRACK_TURN_SPEED, (int8_t)(-TRACK_TURN_SPEED));
-    }
-    else
-    {
-      servo_speed_set((int8_t)(-TRACK_TURN_SPEED), (int8_t)TRACK_TURN_SPEED);
-    }
-  }
-  else if (track_turn_dir > 0)
-  {
-    /* 小角度：左轮快、右轮慢，边走边转（弧线） */
-    servo_speed_set((int8_t)TRACK_TURN_SPEED, (int8_t)TRACK_TURN_FORWARD_SPEED);
+    /* 敌人偏右：左轮正转、右轮反转，车头向右转 */
+    servo_speed_set((int8_t)TRACK_TURN_SPEED, (int8_t)(-TRACK_TURN_SPEED));
   }
   else
   {
-    /* 小角度：右轮快、左轮慢，边走边转（弧线） */
-    servo_speed_set((int8_t)TRACK_TURN_FORWARD_SPEED, (int8_t)TRACK_TURN_SPEED);
+    /* 敌人偏左：右轮正转、左轮反转，车头向左转 */
+    servo_speed_set((int8_t)(-TRACK_TURN_SPEED), (int8_t)TRACK_TURN_SPEED);
   }
 }
 

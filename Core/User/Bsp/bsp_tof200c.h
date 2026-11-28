@@ -35,4 +35,7 @@ uint32_t bsp_tof200c_last_hal_error(void);
 const char *bsp_tof200c_last_stage(void);
 uint8_t bsp_tof200c_last_sensor(void);
 
+/* I2C 总线复位：某片从机把 SDA 拉死、后续事务全部超时时调用（内部会重新初始化 I2C2） */
+void bsp_tof200c_bus_recover(void);
+
 #endif

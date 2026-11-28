@@ -74,13 +74,15 @@ void guideTask(void const * argument)
     if (bsp_tof200c_init() != HAL_OK ||
         bsp_tof200c_set_mode(TOF200C_MODE_DEFAULT) != HAL_OK)
     {
-      /* 某一片没应答 / 地址分配失败：整轮失败，点亮 LED 后重来 */
+      /* 某一片没应答 / 地址分配失败：整轮失败，点亮 LED 后重来。
+       * 先复位一次 I2C 总线：从机被打断时可能一直拉低 SDA，光重试是永远好不了的。 */
       tof200c_app_status = HAL_ERROR;
       for (sensor_index = 0U; sensor_index < TOF200C_SENSOR_COUNT; sensor_index++)
       {
         tof200c_sensor_status[sensor_index] = HAL_ERROR;
       }
       HAL_GPIO_WritePin(LED_GPIO_Port, LED_Pin, GPIO_PIN_SET);
+      bsp_tof200c_bus_recover();
       osDelay(TOF200C_RETRY_PERIOD_MS);
       continue;
     }
@@ -137,9 +139,10 @@ void guideTask(void const * argument)
 
       if (cycle_status != HAL_OK)
       {
-        /* 某一路测量失败（I2C 掉线 / 地址丢失）：点亮 LED，回外层重新初始化 */
+        /* 某一路测量失败（I2C 掉线 / 地址丢失）：点亮 LED，复位总线后回外层重新初始化 */
         tof200c_app_status = HAL_ERROR;
         HAL_GPIO_WritePin(LED_GPIO_Port, LED_Pin, GPIO_PIN_SET);
+        bsp_tof200c_bus_recover();
         break;
       }
 

@@ -289,3 +289,49 @@ uint8_t bsp_tof200c_last_sensor(void)
 {
     return last_sensor;
 }
+
+/**
+ * @brief  I2C2 总线复位
+ *         从机（VL53L0X）在传输中途被打断时可能一直把 SDA 拉低，之后所有事务都超时，
+ *         单纯重试 I2C 永远好不了。这里先 DeInit，把 PB10/PB11 当普通开漏 GPIO，
+ *         手工打 9 个 SCL 时钟逼从机释放 SDA，再补一个 STOP，最后重新初始化 I2C2。
+ */
+void bsp_tof200c_bus_recover(void)
+{
+    GPIO_InitTypeDef gpio_init;
+    uint8_t i;
+
+    HAL_I2C_DeInit(&hi2c2);
+
+    __HAL_RCC_GPIOB_CLK_ENABLE();
+
+    gpio_init.Pin = GPIO_PIN_10 | GPIO_PIN_11;
+    gpio_init.Mode = GPIO_MODE_OUTPUT_OD;
+    gpio_init.Pull = GPIO_PULLUP;
+    gpio_init.Speed = GPIO_SPEED_FREQ_HIGH;
+    HAL_GPIO_Init(GPIOB, &gpio_init);
+
+    /* 释放 SDA，然后用 SCL 打 9 个时钟 */
+    HAL_GPIO_WritePin(GPIOB, GPIO_PIN_11, GPIO_PIN_SET);
+    for (i = 0U; i < 9U; i++)
+    {
+        HAL_GPIO_WritePin(GPIOB, GPIO_PIN_10, GPIO_PIN_RESET);
+        HAL_Delay(1U);
+        HAL_GPIO_WritePin(GPIOB, GPIO_PIN_10, GPIO_PIN_SET);
+        HAL_Delay(1U);
+    }
+
+    /* 手工 STOP：SCL 高电平期间 SDA 由低变高 */
+    HAL_GPIO_WritePin(GPIOB, GPIO_PIN_11, GPIO_PIN_RESET);
+    HAL_Delay(1U);
+    HAL_GPIO_WritePin(GPIOB, GPIO_PIN_10, GPIO_PIN_SET);
+    HAL_Delay(1U);
+    HAL_GPIO_WritePin(GPIOB, GPIO_PIN_11, GPIO_PIN_SET);
+    HAL_Delay(1U);
+
+    MX_I2C2_Init();
+
+    last_error = VL53L0X_ERROR_NONE;
+    last_hal_error = HAL_I2C_ERROR_NONE;
+    last_stage = "bus_recover";
+}

@@ -74,7 +74,9 @@ void debugTask(void const * argument)
     /* 调试：每 20ms 打一行。
      * TOF: 5 路距离（mm）；S: 5 路 RangeStatus（0 才有效）；E: 5 路 enemy_found（1=该路找到敌人）；
      * V: enemy_bearing_valid（1=attack 层找到敌人）；B: 敌人方位角（度）；A: attack 任务循环计数（不涨就是任务没跑）；
-     * X: 出场应急标志（1=正在压白出场应急，此时不追踪）；K: FreeRTOS 剩余堆字节；T: attack 任务句柄（0=任务创建失败）。
+     * X: 出场应急标志（1=正在压白出场应急，此时不追踪）；D: guide 任务状态（0=正常）；
+     * F: VL53L0X API 错误码；H: HAL I2C 错误位；N: 出错传感器序号+1；
+     * K: FreeRTOS 剩余堆字节；T: attack 任务句柄（0=任务创建失败）。
      * 整行先拼好再一次性 DMA 发送：usart_printf 共用一个发送缓冲区，连发多包会互相覆盖。 */
     {
       char line[128];
@@ -103,6 +105,12 @@ void debugTask(void const * argument)
                      (int)enemy_bearing_deg,
                      (unsigned long)attack_loop_count,
                      (unsigned int)attack_escape_active);
+      /* D: guide 任务状态（0=OK，非 0=正在重试初始化）；F: VL53L0X API 错误码；H: HAL I2C 错误位；N: 出错的传感器序号+1 */
+      len += snprintf(line + len, sizeof(line) - (size_t)len, " D:%u F:%d H:%08lX N:%u",
+                     (unsigned int)tof200c_app_status,
+                     (int)bsp_tof200c_last_error(),
+                     (unsigned long)bsp_tof200c_last_hal_error(),
+                     (unsigned int)(bsp_tof200c_last_sensor() + 1U));
       (void)snprintf(line + len, sizeof(line) - (size_t)len, " K:%u T:%08lX",
                      (unsigned int)xPortGetFreeHeapSize(),
                      (unsigned long)(uintptr_t)attackHandle);

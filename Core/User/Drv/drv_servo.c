@@ -210,13 +210,20 @@ void servo_shovel_init(void)
  */
 
 /* 正前方要连续检测到目标多久才抬铲（ms），滤掉偶发的一两帧误检 */
-#define SHOVEL_DETECT_HOLD_MS   150U
+#define SHOVEL_DETECT_HOLD_MS   300U
 
 /* 抬起后保持多久自动放下（ms）：舵机本身转速固定，这个时间决定抬到位没有 */
 #define SHOVEL_UP_HOLD_MS       150U
 
 /* 放下后先等舵机走回放下位置的时间（ms）：这段时间不累计检测，上一次抬放没结束就不开始下一次 */
 #define SHOVEL_DOWN_SETTLE_MS   150U
+
+/*
+ * 连续这么久（ms）不满足"抬铲条件"就暂停自动抬铲（把铲子放回去、不再重复抬放），
+ * 必须重新连续满足检测条件 SHOVEL_DETECT_HOLD_MS 才恢复。
+ * 注意这里的"条件"指正前方测距的抬铲判据，和 TOF 的"找到敌人"是两回事。
+ */
+#define SHOVEL_AUTO_OFF_MS      2000U
 
 /*
  * 铲子动作速度（0~100，越大越快）：
@@ -241,6 +248,12 @@ static uint8_t shovel_settle = 0U;
 
 /* 状态机计时（ms）：回位时是"还要回位多久"，检测时是"已连续检测到多久"，抬起时是"还要保持多久" */
 static uint16_t shovel_timer_ms = 0U;
+
+/* 1=自动抬铲已暂停（长时间不满足抬铲条件），要重新连续满足检测条件才恢复 */
+static uint8_t shovel_auto_off = 0U;
+
+/* 已连续不满足抬铲条件的时间（ms），到 SHOVEL_AUTO_OFF_MS 触发暂停 */
+static uint16_t shovel_no_cond_ms = 0U;
 
 /* 当前真正写进 CCR1 的脉宽（us）和要走到目标脉宽：两者不同时按速度逐周期逼近，用来控制动作快慢 */
 static uint16_t shovel_ccr_now = SHOVEL_CCR_DOWN;
@@ -305,6 +318,7 @@ static void shovel_ramp_step(void)
  *   正前方连续检测到 SHOVEL_DETECT_HOLD_MS -> 抬起(CCR1=1500)
  *   保持 SHOVEL_UP_HOLD_MS -> 放下(CCR1=1900)
  *   回位 SHOVEL_DOWN_SETTLE_MS（这段时间不累计检测）-> 回到检测
+ *   连续 SHOVEL_AUTO_OFF_MS 不满足抬铲条件 -> 暂停自动抬铲并放回，重新连续满足才恢复
  * 只要正前方一直检测到目标，就按上面的节奏一直抬放；目标消失后停在放下位置。
  * 全程不做角度换算，只设目标脉宽；实际 CCR1 由 shovel_ramp_step() 按抬铲/放铲各自的速度逼近目标。
  */
@@ -320,6 +334,59 @@ void servo_angle_update(void)
       (tof200c_enemy_info[2].distance_mm < SHOVEL_DETECT_MAX_MM))
   {
     front_found = 1U;
+  }
+
+  /* 统计"连续多久不满足抬铲条件"：连续 SHOVEL_AUTO_OFF_MS 不满足就暂停自动抬铲，
+   * 并把铲子放回放下位置（长时间没目标时不让它一直武装着等） */
+  if (front_found != 0U)
+  {
+    shovel_no_cond_ms = 0U;
+  }
+  else if (shovel_no_cond_ms < SHOVEL_AUTO_OFF_MS)
+  {
+    shovel_no_cond_ms += SHOVEL_TASK_PERIOD_MS;
+    if (shovel_no_cond_ms >= SHOVEL_AUTO_OFF_MS)
+    {
+      shovel_no_cond_ms = SHOVEL_AUTO_OFF_MS;
+
+      if (shovel_auto_off == 0U)
+      {
+        shovel_auto_off = 1U;
+        shovel_up = 0U;
+        shovel_settle = 0U;
+        shovel_ccr_target = SHOVEL_CCR_DOWN;
+        shovel_timer_ms = 0U;
+      }
+    }
+  }
+
+  if (shovel_auto_off != 0U)
+  {
+    /* 暂停期间：连续满足抬铲条件达 SHOVEL_DETECT_HOLD_MS 才恢复，并且这一帧就抬起 */
+    if (front_found != 0U)
+    {
+      if (shovel_timer_ms < SHOVEL_DETECT_HOLD_MS)
+      {
+        shovel_timer_ms += SHOVEL_TASK_PERIOD_MS;
+      }
+
+      if (shovel_timer_ms >= SHOVEL_DETECT_HOLD_MS)
+      {
+        shovel_auto_off = 0U;
+        shovel_no_cond_ms = 0U;
+        shovel_ccr_target = SHOVEL_CCR_UP;
+        shovel_timer_ms = SHOVEL_UP_HOLD_MS;
+        shovel_up = 1U;
+      }
+    }
+    else
+    {
+      shovel_timer_ms = 0U;
+    }
+
+    /* 暂停中也可能正在把铲子往放下位置动，ramp 照常走 */
+    shovel_ramp_step();
+    return;
   }
 
   if (shovel_up != 0U)
