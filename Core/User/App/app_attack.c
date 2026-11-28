@@ -28,6 +28,13 @@
 /* 转向速度：两轮一正一反原地转向时用的速度（-100~100） */
 #define TRACK_TURN_SPEED       90
 
+/*
+ * 多路同时看到敌人时的转向速度：
+ *   只有最左（TOF1）或最右（TOF5）那一路单独看到敌人 -> 角度约 ±90°，用 TRACK_TURN_SPEED 快转；
+ *   多路同时看到（拟合约 ±45°）或只有中间那几路看到 -> 角度小，用这个慢速转，避免转过头。
+ */
+#define TRACK_TURN_SPEED_FUSED 50
+
 /* 还没识别到过敌人时的直行搜索速度 */
 #define TRACK_FORWARD_SPEED    40
 
@@ -513,9 +520,53 @@ static uint16_t track_turn_hold_time(float angle_deg)
   return (uint16_t)hold_ms;
 }
 
+/*
+ * 本次转向该用多快的速度：
+ *   只有最左（索引 0）或最右（索引 TOF200C_SENSOR_COUNT-1）那一路单独看到敌人
+ *     -> 敌人基本在正侧方（约 ±90°），要转的角度大，用 TRACK_TURN_SPEED 快转；
+ *   多路同时看到敌人（拟合约 ±45°），或只有中间那几路看到（单路 ±45°/0°）
+ *     -> 要转的角度小，用 TRACK_TURN_SPEED_FUSED 慢转，免得一下转过头来回摆。
+ * @retval 本轮转向速度（正数，方向由 track_turn_dir 决定）
+ */
+static int8_t track_turn_speed(void)
+{
+  uint8_t sensor_index;
+  uint8_t found_count = 0U;
+  uint8_t only_extreme = 1U;
+
+  for (sensor_index = 0U; sensor_index < TOF200C_SENSOR_COUNT; sensor_index++)
+  {
+    /* 不参与追踪的路直接跳过，与 track_calc_bearing() 保持一致 */
+    if ((USED_SENSOR_MASK & (uint8_t)(1U << sensor_index)) == 0U)
+    {
+      continue;
+    }
+
+    if (tof200c_enemy_info[sensor_index].enemy_found == 0U)
+    {
+      continue;
+    }
+
+    found_count++;
+
+    if ((sensor_index != 0U) && (sensor_index != (TOF200C_SENSOR_COUNT - 1U)))
+    {
+      only_extreme = 0U;
+    }
+  }
+
+  if ((found_count == 1U) && (only_extreme != 0U))
+  {
+    return (int8_t)TRACK_TURN_SPEED;
+  }
+
+  return (int8_t)TRACK_TURN_SPEED_FUSED;
+}
+
 void enemy_track(void)
 {
   float bearing_deg;
+  int8_t turn_speed;
 
   /* 蜂鸣器已由 attackTask 每轮用 beep_update() 更新（不再受测试开关影响），这里不再重复写 */
 
@@ -584,15 +635,18 @@ void enemy_track(void)
     {
       track_turn_hold_ms_left -= TRACK_TASK_PERIOD_MS;
 
+      /* 按本次识别到敌人的路数选速度：只有最左/最右单独看到 -> 快转；多路或中间路 -> 慢转 */
+      turn_speed = track_turn_speed();
+
       if (track_turn_dir > 0)
       {
         /* 敌人偏右：左轮正转、右轮反转，车头向右转 */
-        servo_speed_set((int8_t)TRACK_TURN_SPEED, (int8_t)(-TRACK_TURN_SPEED));
+        servo_speed_set(turn_speed, (int8_t)(-turn_speed));
       }
       else
       {
         /* 敌人偏左：右轮正转、左轮反转，车头向左转 */
-        servo_speed_set((int8_t)(-TRACK_TURN_SPEED), (int8_t)TRACK_TURN_SPEED);
+        servo_speed_set((int8_t)(-turn_speed), turn_speed);
       }
       return;
     }
@@ -605,15 +659,18 @@ void enemy_track(void)
   track_turn_dir = (bearing_deg > 0.0f) ? (int8_t)1 : (int8_t)-1;
   track_turn_hold_ms_left = track_turn_hold_time(bearing_deg);
 
+  /* 按本次识别到敌人的路数选速度：只有最左/最右单独看到 -> 快转；多路或中间路 -> 慢转 */
+  turn_speed = track_turn_speed();
+
   if (track_turn_dir > 0)
   {
     /* 敌人偏右：左轮正转、右轮反转，车头向右转 */
-    servo_speed_set((int8_t)TRACK_TURN_SPEED, (int8_t)(-TRACK_TURN_SPEED));
+    servo_speed_set(turn_speed, (int8_t)(-turn_speed));
   }
   else
   {
     /* 敌人偏左：右轮正转、左轮反转，车头向左转 */
-    servo_speed_set((int8_t)(-TRACK_TURN_SPEED), (int8_t)TRACK_TURN_SPEED);
+    servo_speed_set((int8_t)(-turn_speed), turn_speed);
   }
 }
 
